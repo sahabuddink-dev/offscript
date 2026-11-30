@@ -1,5 +1,6 @@
 import codecs
 import logging
+import mimetypes
 import os
 import uuid
 import zipfile
@@ -8,18 +9,22 @@ from pathlib import Path
 from typing import Final
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.core.deps import get_current_user
 from app.database.connection import get_db
 from app.models import Document
+from app.models.user import DocumentShare, User
+from app.schemas.auth import ShareDocumentRequest, ShareDocumentResponse
 from app.schemas.document import (
     DocumentListResponse,
     DocumentRead,
     MessageResponse,
 )
-
+from app.services.permissions import accessible_doc_ids
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -42,6 +47,14 @@ OFFICE_PACKAGE_CONTENT: Final = {
         "ppt/presentation.xml",
         b"application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml",
     ),
+}
+
+MIME_TYPES: Final = {
+    ".pdf": "application/pdf",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ".txt": "text/plain; charset=utf-8",
 }
 
 
@@ -174,6 +187,22 @@ def _remove_file(path: Path) -> None:
         logger.exception("Could not remove temporary document file %s", path.name)
 
 
+def _require_document_access(
+    document_id: uuid.UUID,
+    user: User,
+    db: Session,
+) -> Document:
+    """Return the document if the user may access it, else raise 404."""
+    document = db.get(Document, document_id)
+    if document is None or document.status == "deleted":
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.")
+
+    allowed = set(accessible_doc_ids(db, user.id))
+    if document_id not in allowed:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.")
+    return document
+
+
 @router.post(
     "/upload",
     response_model=DocumentRead,
@@ -182,6 +211,7 @@ def _remove_file(path: Path) -> None:
 async def upload_document(
     file: UploadFile = File(...),
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ) -> DocumentRead:
     temporary_path: Path | None = None
     stored_path: Path | None = None
@@ -212,6 +242,7 @@ async def upload_document(
             os.replace(temporary_path, stored_path)
 
             document = Document(
+                owner_id=current_user.id,
                 filename=original_filename,
                 stored_filename=stored_filename,
                 file_type=extension.removeprefix("."),
@@ -246,12 +277,68 @@ async def upload_document(
 
 
 @router.get("/", response_model=DocumentListResponse)
-def list_documents(db: Session = Depends(get_db)) -> DocumentListResponse:
+def list_documents(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> DocumentListResponse:
+    allowed = accessible_doc_ids(db, current_user.id)
+    if not allowed:
+        return DocumentListResponse(documents=[])
     documents = db.scalars(
-        select(Document).order_by(Document.created_at.desc(), Document.id)
+        select(Document)
+        .where(Document.id.in_(allowed))
+        .order_by(Document.created_at.desc(), Document.id)
     ).all()
     return DocumentListResponse(
         documents=[DocumentRead.model_validate(document) for document in documents]
+    )
+
+
+@router.get("/{document_id}/download")
+def download_document(
+    document_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> StreamingResponse:
+    """Stream the original file bytes for an accessible document."""
+    document = _require_document_access(document_id, current_user, db)
+
+    try:
+        stored_path = _storage_path(document.stored_filename)
+    except ValueError as error:
+        logger.exception("Invalid stored filename for document %s", document_id)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Document metadata is invalid.",
+        ) from error
+
+    if not stored_path.is_file():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Document file is not available.",
+        )
+
+    extension = Path(document.stored_filename).suffix.lower()
+    media_type = MIME_TYPES.get(extension, "application/octet-stream")
+
+    # Sanitise filename for Content-Disposition header
+    safe_name = document.filename.replace('"', "").replace("\\", "")
+
+    def _streamer():
+        with stored_path.open("rb") as fh:
+            while True:
+                chunk = fh.read(CHUNK_SIZE)
+                if not chunk:
+                    break
+                yield chunk
+
+    return StreamingResponse(
+        _streamer(),
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="{safe_name}"',
+            "Content-Length": str(stored_path.stat().st_size),
+        },
     )
 
 
@@ -259,13 +346,9 @@ def list_documents(db: Session = Depends(get_db)) -> DocumentListResponse:
 def get_document(
     document_id: uuid.UUID,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ) -> DocumentRead:
-    document = db.get(Document, document_id)
-    if document is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Document not found.",
-        )
+    document = _require_document_access(document_id, current_user, db)
     return DocumentRead.model_validate(document)
 
 
@@ -273,12 +356,15 @@ def get_document(
 def delete_document(
     document_id: uuid.UUID,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ) -> MessageResponse:
-    document = db.get(Document, document_id)
-    if document is None:
+    document = _require_document_access(document_id, current_user, db)
+
+    # Only owner may delete
+    if document.owner_id != current_user.id and not current_user.is_superuser:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Document not found.",
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the document owner may delete it.",
         )
 
     try:
@@ -325,3 +411,48 @@ def delete_document(
             ) from error
 
     return MessageResponse(message="Document deleted successfully.")
+
+
+@router.post("/{document_id}/share", response_model=ShareDocumentResponse, status_code=201)
+def share_document(
+    document_id: uuid.UUID,
+    body: ShareDocumentRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+) -> ShareDocumentResponse:
+    """Owner grants another user read access to a document."""
+    document = db.get(Document, document_id)
+    if document is None or document.status == "deleted":
+        raise HTTPException(status_code=404, detail="Document not found.")
+    if document.owner_id != current_user.id and not current_user.is_superuser:
+        raise HTTPException(status_code=403, detail="Only the document owner may share it.")
+
+    target = db.scalar(select(User).where(User.email == body.shared_with_email.lower().strip()))
+    if target is None:
+        raise HTTPException(status_code=404, detail="Target user not found.")
+    if target.id == current_user.id:
+        raise HTTPException(status_code=400, detail="Cannot share a document with yourself.")
+
+    existing = db.scalar(
+        select(DocumentShare).where(
+            DocumentShare.document_id == document_id,
+            DocumentShare.shared_with_user_id == target.id,
+        )
+    )
+    if existing is not None:
+        return ShareDocumentResponse.model_validate(existing)
+
+    share = DocumentShare(
+        document_id=document_id,
+        shared_with_user_id=target.id,
+        granted_by_user_id=current_user.id,
+    )
+    db.add(share)
+    try:
+        db.commit()
+        db.refresh(share)
+    except SQLAlchemyError as error:
+        db.rollback()
+        raise HTTPException(status_code=500, detail="Could not create share.") from error
+
+    return ShareDocumentResponse.model_validate(share)
