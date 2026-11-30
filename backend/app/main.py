@@ -7,8 +7,11 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.auth import router as auth_router
 from app.api.chat import router as chat_router
 from app.api.document import router as document_router
+from app.api.metrics import router as metrics_router
 from app.api.processing import router as processing_router
 from app.api.retrieval import router as retrieval_router
+from app.core.logging import setup_structured_logging
+from app.core.middleware import ObservabilityMiddleware
 from app.database.base import Base
 from app.database.connection import engine
 # Import all models so SQLAlchemy registers them before create_all
@@ -23,6 +26,7 @@ async def lifespan(app: FastAPI):
     # Base.metadata.create_all is kept here for development convenience
     # (e.g. sqlite-backed unit tests and first-run local dev without Alembic).
     Base.metadata.create_all(bind=engine)
+    setup_structured_logging()
 
     yield
 
@@ -37,6 +41,7 @@ app = FastAPI(
 )
 
 
+app.add_middleware(ObservabilityMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -52,6 +57,8 @@ app.add_middleware(
 app.include_router(auth_router, prefix="/api/auth", tags=["auth"])
 app.include_router(chat_router, prefix="/api/chat", tags=["chat"])
 app.include_router(document_router, prefix="/api/documents", tags=["documents"])
+app.include_router(metrics_router, prefix="/api/metrics", tags=["metrics"])
+app.include_router(metrics_router, prefix="/metrics", tags=["metrics"])
 app.include_router(
     processing_router,
     prefix="/api/documents",

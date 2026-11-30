@@ -28,6 +28,7 @@ from app.services.citations import verify_claims_against_citations
 from app.services.generation import GeminiGenerator
 from app.services.permissions import accessible_doc_ids, filter_to_accessible
 from app.services.retrieval.hybrid import HybridRetriever, HybridRetrievalResponse
+from app.services.semantic_cache import get_semantic_cache
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -160,6 +161,32 @@ def post_message(
     else:
         allowed = list(accessible_doc_ids(db, current_user.id))
 
+    # 2.5 Semantic Cache Lookup
+    cache = get_semantic_cache()
+    cached = cache.get(body.content.strip(), current_user.id, allowed_doc_ids=allowed, db=db)
+    if cached is not None:
+        latencies = {
+            "retrieval_ms": 0.0,
+            "generation_ms": 0.0,
+            "total_ms": cached.latency_ms,
+        }
+        assistant_msg = ChatMessage(
+            id=uuid.uuid4(),
+            session_id=session.id,
+            role="assistant",
+            content=cached.answer,
+            retrieval_query=body.content.strip(),
+            retrieved_chunks=[],
+            citations=cached.citations,
+            verification_status=f"cached ({cached.cache_type})",
+            latencies=latencies,
+            token_usage={"model": "semantic-cache", "tokens_saved": 250},
+        )
+        db.add(assistant_msg)
+        db.commit()
+        db.refresh(assistant_msg)
+        return ChatMessageRead.model_validate(assistant_msg)
+
     # 3. Retrieve evidence
     retriever = _get_retriever()
     retrieved_chunks_json: list[dict[str, Any]] = []
@@ -235,6 +262,20 @@ def post_message(
     db.commit()
     db.refresh(assistant_msg)
 
+    # Populate semantic cache
+    try:
+        ref_doc_ids = list({r["doc_id"] for r in retrieved_chunks_json if r.get("doc_id")})
+        cache.set(
+            query=body.content.strip(),
+            user_id=current_user.id,
+            answer=gen_res.answer,
+            citations=citations_json,
+            referenced_doc_ids=ref_doc_ids,
+            verification_status=verification.overall_status,
+        )
+    except Exception as cache_err:
+        logger.warning("Failed to store to semantic cache: %s", cache_err)
+
     return ChatMessageRead.model_validate(assistant_msg)
 
 
@@ -256,6 +297,48 @@ def stream_message(
 
     def event_stream():
         total_start = time.perf_counter()
+
+        # 0. Semantic Cache Check
+        cache = get_semantic_cache()
+        cached = cache.get(body.content.strip(), current_user.id, allowed_doc_ids=allowed, db=db)
+        if cached is not None:
+            yield f"event: status\ndata: {json.dumps({'stage': 'cached', 'message': f'Semantic cache hit ({cached.cache_type})'})}\n\n"
+            yield f"event: delta\ndata: {json.dumps({'text': cached.answer})}\n\n"
+
+            # Save messages
+            try:
+                user_msg = ChatMessage(
+                    id=uuid.uuid4(),
+                    session_id=session.id,
+                    role="user",
+                    content=body.content.strip(),
+                )
+                assistant_msg = ChatMessage(
+                    id=uuid.uuid4(),
+                    session_id=session.id,
+                    role="assistant",
+                    content=cached.answer,
+                    retrieval_query=body.content.strip(),
+                    retrieved_chunks=[],
+                    citations=cached.citations,
+                    verification_status=f"cached ({cached.cache_type})",
+                    latencies={"retrieval_ms": 0.0, "total_ms": cached.latency_ms},
+                    token_usage={"model": "semantic-cache"},
+                )
+                db.add(user_msg)
+                db.add(assistant_msg)
+                if session.title == "New Conversation":
+                    session.title = body.content.strip()[:60]
+                db.commit()
+                cached_id = str(assistant_msg.id)
+            except Exception as err:
+                logger.warning("Failed to persist cached chat message: %s", err)
+                cached_id = str(uuid.uuid4())
+
+            yield f"event: citations\ndata: {json.dumps({'citations': cached.citations, 'status': f'cached ({cached.cache_type})'})}\n\n"
+            yield f"event: done\ndata: {json.dumps({'message_id': cached_id, 'latencies': {'retrieval_ms': 0.0, 'total_ms': cached.latency_ms}})}\n\n"
+            return
+
         yield f"event: status\ndata: {json.dumps({'stage': 'retrieving', 'message': 'Searching knowledge base...'})}\n\n"
 
         # 1. Retrieve
@@ -344,6 +427,20 @@ def stream_message(
         except Exception as err:
             logger.exception("Failed to persist streaming chat messages: %s", err)
             assistant_msg_id = str(uuid.uuid4())
+
+        # Populate semantic cache
+        try:
+            ref_doc_ids = list({r["doc_id"] for r in retrieved_chunks_json if r.get("doc_id")})
+            cache.set(
+                query=body.content.strip(),
+                user_id=current_user.id,
+                answer=full_answer,
+                citations=citations_json,
+                referenced_doc_ids=ref_doc_ids,
+                verification_status=verification.overall_status,
+            )
+        except Exception as cache_err:
+            logger.warning("Failed to store streaming answer in cache: %s", cache_err)
 
         yield f"event: citations\ndata: {json.dumps({'citations': citations_json, 'status': verification.overall_status})}\n\n"
         yield f"event: done\ndata: {json.dumps({'message_id': assistant_msg_id, 'latencies': latencies})}\n\n"

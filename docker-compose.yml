@@ -3,9 +3,9 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in the root .env file}
-      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in the root .env file}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the root .env file}
+      POSTGRES_DB: ${POSTGRES_DB:-offscript_db}
+      POSTGRES_USER: ${POSTGRES_USER:-offscript_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_this_password}
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
     volumes:
@@ -58,18 +58,24 @@ services:
     networks:
       - offscript
 
-  worker:
+  backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
     restart: unless-stopped
-    command: ["python", "-m", "app.workers.run_worker"]
-    env_file:
-      - .env
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8001"]
+    ports:
+      - "127.0.0.1:8001:8001"
     environment:
+      - DATABASE_URL=postgresql+psycopg://${POSTGRES_USER:-offscript_user}:${POSTGRES_PASSWORD:-change_this_password}@postgres:5432/${POSTGRES_DB:-offscript_db}
       - REDIS_URL=redis://redis:6379/0
       - CHROMA_HOST=chroma
       - CHROMA_PORT=8000
+      - STORAGE_DIR=/storage
+      - SECRET_KEY=${SECRET_KEY:-change_this_to_a_secure_random_key_in_production}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.0-flash}
+      - SEMANTIC_CACHE_THRESHOLD=${SEMANTIC_CACHE_THRESHOLD:-0.88}
     depends_on:
       postgres:
         condition: service_healthy
@@ -79,6 +85,47 @@ services:
         condition: service_healthy
     volumes:
       - ./storage:/storage
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:8001/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - offscript
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    command: ["python", "-m", "app.workers.run_worker"]
+    environment:
+      - DATABASE_URL=postgresql+psycopg://${POSTGRES_USER:-offscript_user}:${POSTGRES_PASSWORD:-change_this_password}@postgres:5432/${POSTGRES_DB:-offscript_db}
+      - REDIS_URL=redis://redis:6379/0
+      - CHROMA_HOST=chroma
+      - CHROMA_PORT=8000
+      - STORAGE_DIR=/storage
+      - SECRET_KEY=${SECRET_KEY:-change_this_to_a_secure_random_key_in_production}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+    depends_on:
+      backend:
+        condition: service_healthy
+    volumes:
+      - ./storage:/storage
+    networks:
+      - offscript
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "5174:80"
+    depends_on:
+      backend:
+        condition: service_healthy
     networks:
       - offscript
 
