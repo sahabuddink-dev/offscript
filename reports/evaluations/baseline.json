@@ -1,0 +1,1823 @@
+{
+  "timestamp": "2026-11-30T20:15:56.274094+00:00",
+  "label": "baseline",
+  "gemini_model": "gemini-3.1-flash-lite",
+  "gemini_api_enabled": true,
+  "total_questions": 44,
+  "answerable_questions": 38,
+  "unanswerable_questions": 6,
+  "metrics_all": {
+    "recall_at_3": 0.9773,
+    "recall_at_5": 1.0,
+    "recall_at_10": 1.0,
+    "doc_recall_at_5": 1.0,
+    "mrr": 0.8466,
+    "ndcg_at_5": 0.8838,
+    "citation_precision": 0.8636,
+    "citation_recall": 1.0,
+    "faithfulness": 1.0,
+    "answer_correctness": 0.4285,
+    "refusal_accuracy": 0.8636
+  },
+  "metrics_answerable_only": {
+    "recall_at_3": 0.9737,
+    "recall_at_5": 1.0,
+    "recall_at_10": 1.0,
+    "mrr": 0.8224,
+    "ndcg_at_5": 0.8654,
+    "citation_precision": 1.0,
+    "citation_recall": 1.0,
+    "faithfulness": 1.0,
+    "answer_correctness": 0.4866
+  },
+  "latencies_ms": {
+    "embed_ms": {
+      "p50_ms": 56.23,
+      "p95_ms": 75.35,
+      "mean_ms": 226.17
+    },
+    "dense_ms": {
+      "p50_ms": 9.17,
+      "p95_ms": 12.29,
+      "mean_ms": 17.09
+    },
+    "sparse_ms": {
+      "p50_ms": 7.95,
+      "p95_ms": 9.66,
+      "mean_ms": 9.04
+    },
+    "fusion_ms": {
+      "p50_ms": 0.1,
+      "p95_ms": 0.15,
+      "mean_ms": 0.11
+    },
+    "rerank_ms": {
+      "p50_ms": 72.68,
+      "p95_ms": 591.67,
+      "mean_ms": 354.57
+    },
+    "db_fetch_ms": {
+      "p50_ms": 4.12,
+      "p95_ms": 5.91,
+      "mean_ms": 4.6
+    },
+    "retrieval_total_ms": {
+      "p50_ms": 149.54,
+      "p95_ms": 677.9,
+      "mean_ms": 603.15
+    },
+    "generation_ms": {
+      "p50_ms": 1184.75,
+      "p95_ms": 7085.92,
+      "mean_ms": 2613.56
+    },
+    "total_ms": {
+      "p50_ms": 1436.03,
+      "p95_ms": 13959.95,
+      "mean_ms": 3217.0
+    }
+  },
+  "results": [
+    {
+      "id": "q01",
+      "category": "direct",
+      "question": "What is a Distributed System?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "verified",
+      "expected_doc_id": "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+      "expected_pages": [
+        1
+      ],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:1",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:2",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:3",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:4",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:5"
+      ],
+      "cited_doc_ids": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 1.0,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.5385,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 13715.289,
+      "generation_ms": 1366.3,
+      "total_ms": 15082.04,
+      "predicted_answer": "A distributed system is a collection of independent computers, referred to as nodes, that are connected via a network [1]. These nodes work together and appear to the user as a single system [1]. Each node possesses its own memory and processor, communicating with other nodes through the exchange of messages [1]. Nodes share resources\u2014such as data, files, storage, and processing power\u2014to complete tasks [1]. Additionally, the system is designed to hide its internal complexity from the user, a concept known as transparency [1].",
+      "reference_answer": "A Distributed System is a collection of independent computers called nodes connected through a network that work together and appear to the user as a single system."
+    },
+    {
+      "id": "q02",
+      "category": "direct",
+      "question": "What is concurrency and transparency in a distributed system?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "verified",
+      "expected_doc_id": "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+      "expected_pages": [
+        1
+      ],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:1",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:2",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:3",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:4",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:5"
+      ],
+      "cited_doc_ids": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 1.0,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.3855,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 646.484,
+      "generation_ms": 2433.4,
+      "total_ms": 3080.33,
+      "predicted_answer": "In a distributed system, these concepts are defined as follows:\n\n*   **Concurrency:** This refers to the ability of multiple nodes or tasks to execute or perform different tasks at the same time [1]. Because many computers may access or modify the same data simultaneously, proper coordination is required to prevent incorrect results [2][3].\n*   **Transparency:** This is the characteristic where the system hides its internal complexity and details from the users [1]. Users do not need to know how the system works internally, where resources are located, or if individual computers have failed [1][2][3].",
+      "reference_answer": "Concurrency means multiple nodes perform different tasks simultaneously, while transparency means the system hides its internal complexity from users."
+    },
+    {
+      "id": "q03",
+      "category": "multi_section",
+      "question": "List the six characteristics of a distributed system.",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "partial",
+      "expected_doc_id": "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+      "expected_pages": [
+        1
+      ],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:1",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:2",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:3",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:4",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:5"
+      ],
+      "cited_doc_ids": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 1.0,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.2535,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 123.743,
+      "generation_ms": 7477.51,
+      "total_ms": 7601.41,
+      "predicted_answer": "The six characteristics of a distributed system are:\n\n1.  **Resource Sharing:** Hardware, software, and data can be shared among computers [1].\n2.  **Scalability:** More computers can be added when the workload increases [1].\n3.  **Fault Tolerance:** The system can continue working even if one computer fails [1].\n4.  **Concurrency:** Multiple tasks can execute at the same time [1].\n5.  **Transparency:** Users do not need to know where resources are located or how the system works internally [1].\n6.  **Heterogeneity:** Different types of computers, operating systems, and networks can work together [1].",
+      "reference_answer": "Resource Sharing, Scalability, Fault Tolerance, Concurrency, Transparency, and Heterogeneity."
+    },
+    {
+      "id": "q04",
+      "category": "direct",
+      "question": "How does the Peer-to-Peer (P2P) model differ from the Client-Server model?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "verified",
+      "expected_doc_id": "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+      "expected_pages": [
+        1,
+        2
+      ],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:1",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:2",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:3",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:7",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:8"
+      ],
+      "cited_doc_ids": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 1.0,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.6984,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 150.114,
+      "generation_ms": 4866.94,
+      "total_ms": 5017.25,
+      "predicted_answer": "The Peer-to-Peer (P2P) model and the Client-Server model differ in the following ways:\n\n*   **Client-Server Model:** In this model, clients request services from dedicated servers, which process the requests and send back responses [1].\n*   **Peer-to-Peer (P2P) Model:** In this model, each computer acts as both a client and a server, sharing resources directly with other computers [1].",
+      "reference_answer": "In the Client-Server model, clients request services from dedicated servers, whereas in the Peer-to-Peer model each computer acts as both a client and a server sharing resources directly (e.g., BitTorrent and blockchain networks)."
+    },
+    {
+      "id": "q05",
+      "category": "multi_section",
+      "question": "Compare the Cluster Computing, Grid Computing, and Cloud Computing models with their examples.",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "partial",
+      "expected_doc_id": "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+      "expected_pages": [
+        2
+      ],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:2",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:3",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:1",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:1",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:2"
+      ],
+      "cited_doc_ids": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 1.0,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.2353,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 163.068,
+      "generation_ms": 30021.55,
+      "total_ms": 30184.8,
+      "predicted_answer": "Based on the provided records in **MODULE 1 \u2013 INTRODUCTION TO DISTRIBUTED COMPUTING CONCEPTS.pdf**:\nMicroservices Model: In this model, an application is divided into small, independent services that communicate through APIs. For example, an online platform may use separate services for streaming, search and billing. Cluster Computing Model: In this model, closely connected computers work together as a single system to perform tasks. For example, computers used for weather forecasting. Grid Computing Model: In this model, computers from different locations or organizations share their resources to solve large tasks. For example, CERN\u2019s Worldwide LHC Computing Grid. Cloud Computing Model: In this model, computing resources such as servers, storage and software are provided over the internet on demand. For example, Amazon Web Services (AWS) and Google Drive. Diagram Client 1 Client 2 \\ / \\ / Network ------ Client 3 | Web Server | Database Conclusion Distributed systems allow multiple computers to work together, share resources and provide reliable and scalable services. Q2. Discuss the major issues and challenges involved in designing distributed systems. Designing a distributed system is difficult because multiple computers must work together even though they may be located in different places and communicate through a network. Major Issues and Challenges Heterogeneity: Different computers may use different hardware, operating systems and programming languages. The system must allow them to communicate. Scalability: The system should continue working efficiently when the number of users, computers or amount of data increases. Fault Tolerance: A computer or network connection may fail. The system should continue providing services as much as possible. Backup servers and data replication help achieve this. 4. 5. 6. 7. 8. 1. 2. 3. 4. \u25cf \u25cf 1. 2. 3. 4. 5. Security: Data travelling through networks may be accessed by unauthorised users. Authentication, encryption and access control are used to protect the system. Communication Delay: Messages sent between computers may take time to reach their destination. Network congestion or failure may delay or lose messages. Concurrency: Many computers may access or modify the same data simultaneously. Proper coordination is required to prevent incorrect results. Transparency: The system should hide internal details such as resource location and individual computer failures from users. Synchronization: [1].\nAdditionally, **MODULE 1 \u2013 INTRODUCTION TO DISTRIBUTED COMPUTING CONCEPTS.pdf** notes that \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf 1. 2. MODULE 1 \u2013 INTRODUCTION TO DISTRIBUTED COMPUTING CONCEPTS Q1. Define Distributed Systems. Explain the characteristics and different models of distributed computing. A Dis [2].",
+      "reference_answer": "Cluster Computing uses closely connected computers working as a single system (weather forecasting); Grid Computing shares resources across locations or organizations (CERN Worldwide LHC Computing Grid); Cloud Computing provides on-demand resources over the internet (AWS, Google Drive)."
+    },
+    {
+      "id": "q06",
+      "category": "direct",
+      "question": "What are the three layers in the Multi-tier (N-Tier) model?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "verified",
+      "expected_doc_id": "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+      "expected_pages": [
+        2
+      ],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:1",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:2",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:3",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:3",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:4"
+      ],
+      "cited_doc_ids": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 0.5,
+      "ndcg_at_5": 0.6309,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.5385,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 161.435,
+      "generation_ms": 991.47,
+      "total_ms": 1153.09,
+      "predicted_answer": "The three layers in the Multi-tier (N-Tier) model are the presentation layer, the application logic layer, and the database layer [1].",
+      "reference_answer": "The presentation layer, application logic layer, and database layer (e.g., an online shopping website)."
+    },
+    {
+      "id": "q07",
+      "category": "direct",
+      "question": "How does the Microservices model structure an application?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "verified",
+      "expected_doc_id": "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+      "expected_pages": [
+        2
+      ],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:2",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:3",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:1",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:5",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:7"
+      ],
+      "cited_doc_ids": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 1.0,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.6786,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 134.195,
+      "generation_ms": 3342.98,
+      "total_ms": 3477.41,
+      "predicted_answer": "In the microservices model, an application is structured by dividing it into small, independent services that communicate with one another through APIs [1][2]. For example, an online platform might utilize separate services for functions such as billing, search, and streaming [1][2].",
+      "reference_answer": "It divides an application into small, independent services that communicate through APIs, such as separate services for streaming, search, and billing."
+    },
+    {
+      "id": "q08",
+      "category": "multi_section",
+      "question": "What are the major issues and challenges in designing distributed systems?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "partial",
+      "expected_doc_id": "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+      "expected_pages": [
+        2,
+        3
+      ],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:2",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:3",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:1",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:4",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:5"
+      ],
+      "cited_doc_ids": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 1.0,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.1095,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 645.832,
+      "generation_ms": 3042.06,
+      "total_ms": 3688.26,
+      "predicted_answer": "Based on the provided records in **MODULE 1 \u2013 INTRODUCTION TO DISTRIBUTED COMPUTING CONCEPTS.pdf**:\nMicroservices Model: In this model, an application is divided into small, independent services that communicate through APIs. For example, an online platform may use separate services for streaming, search and billing. Cluster Computing Model: In this model, closely connected computers work together as a single system to perform tasks. For example, computers used for weather forecasting. Grid Computing Model: In this model, computers from different locations or organizations share their resources to solve large tasks. For example, CERN\u2019s Worldwide LHC Computing Grid. Cloud Computing Model: In this model, computing resources such as servers, storage and software are provided over the internet on demand. For example, Amazon Web Services (AWS) and Google Drive. Diagram Client 1 Client 2 \\ / \\ / Network ------ Client 3 | Web Server | Database Conclusion Distributed systems allow multiple computers to work together, share resources and provide reliable and scalable services. Q2. Discuss the major issues and challenges involved in designing distributed systems. Designing a distributed system is difficult because multiple computers must work together even though they may be located in different places and communicate through a network. Major Issues and Challenges Heterogeneity: Different computers may use different hardware, operating systems and programming languages. The system must allow them to communicate. Scalability: The system should continue working efficiently when the number of users, computers or amount of data increases. Fault Tolerance: A computer or network connection may fail. The system should continue providing services as much as possible. Backup servers and data replication help achieve this. 4. 5. 6. 7. 8. 1. 2. 3. 4. \u25cf \u25cf 1. 2. 3. 4. 5. Security: Data travelling through networks may be accessed by unauthorised users. Authentication, encryption and access control are used to protect the system. Communication Delay: Messages sent between computers may take time to reach their destination. Network congestion or failure may delay or lose messages. Concurrency: Many computers may access or modify the same data simultaneously. Proper coordination is required to prevent incorrect results. Transparency: The system should hide internal details such as resource location and individual computer failures from users. Synchronization: [1].\nAdditionally, **MODULE 1 \u2013 INTRODUCTION TO DISTRIBUTED COMPUTING CONCEPTS.pdf** notes that \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf 1. 2. MODULE 1 \u2013 INTRODUCTION TO DISTRIBUTED COMPUTING CONCEPTS Q1. Define Distributed Systems. Explain the characteristics and different models of distributed computing. A Dis [2].",
+      "reference_answer": "Heterogeneity, Scalability, Fault Tolerance, Security, Communication Delay, Concurrency, Transparency, and Synchronization."
+    },
+    {
+      "id": "q09",
+      "category": "direct",
+      "question": "Why is clock synchronization required in distributed systems?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "verified",
+      "expected_doc_id": "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+      "expected_pages": [
+        3
+      ],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:3",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:4",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:2",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:1",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:5"
+      ],
+      "cited_doc_ids": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 1.0,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.7636,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 655.918,
+      "generation_ms": 28112.71,
+      "total_ms": 28768.8,
+      "predicted_answer": "Clock synchronization is required in distributed systems because different computers possess their own individual clocks, which may not display the same time [1]. Synchronization is necessary to maintain the correct order of events across these systems [1].",
+      "reference_answer": "Different computers have their own clocks which may not show the same time, so clock synchronization is required to maintain the correct order of events."
+    },
+    {
+      "id": "q10",
+      "category": "direct",
+      "question": "What is Inter Process Communication (IPC) and what are its two basic message-passing operations?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "verified",
+      "expected_doc_id": "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+      "expected_pages": [
+        3
+      ],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:3",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:4",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:5",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:6",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:7"
+      ],
+      "cited_doc_ids": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 1.0,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.5625,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 664.44,
+      "generation_ms": 1178.11,
+      "total_ms": 1843.02,
+      "predicted_answer": "Inter Process Communication (IPC) is a mechanism that enables two or more processes to communicate and exchange information [1]. In distributed systems, this occurs when processes on different computers communicate via a network by sending and receiving messages [1].\n\nThe two basic message-passing operations are:\n*   **Send:** A process sends a message to another process [1].\n*   **Receive:** A process receives a message sent by another process [1].",
+      "reference_answer": "IPC is a mechanism allowing two or more processes to communicate and exchange information; its two basic message-passing operations are Send and Receive."
+    },
+    {
+      "id": "q11",
+      "category": "direct",
+      "question": "What are the five steps in the working of message passing?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "partial",
+      "expected_doc_id": "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+      "expected_pages": [
+        3
+      ],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:4",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:5",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:6",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:3",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:7"
+      ],
+      "cited_doc_ids": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860"
+      ],
+      "recall_at_3": 0.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 0.25,
+      "ndcg_at_5": 0.4307,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.8182,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 124.628,
+      "generation_ms": 2132.94,
+      "total_ms": 2257.73,
+      "predicted_answer": "The working of message passing involves the following steps:\n\n1. The sender process prepares a message [2].\n2. The sender sends the message through the network [2].\n3. The network delivers the message to the destination computer [2].\n4. The receiver process receives the message [2].\n5. The receiver processes the message and may send a reply [2].",
+      "reference_answer": "1. Sender prepares a message. 2. Sender sends it through the network. 3. Network delivers it to destination computer. 4. Receiver receives it. 5. Receiver processes it and may send a reply."
+    },
+    {
+      "id": "q12",
+      "category": "direct",
+      "question": "What is the difference between synchronous and asynchronous message passing?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "verified",
+      "expected_doc_id": "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+      "expected_pages": [
+        4
+      ],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:3",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:4",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:5",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:6",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:7"
+      ],
+      "cited_doc_ids": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 0.5,
+      "ndcg_at_5": 0.6309,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.8261,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 670.621,
+      "generation_ms": 961.7,
+      "total_ms": 1632.58,
+      "predicted_answer": "The difference between synchronous and asynchronous message passing is as follows:\n\n*   **Synchronous Message Passing:** The sender waits until the receiver accepts the message or completes the communication [1][2].\n*   **Asynchronous Message Passing:** The sender sends the message and continues its work without waiting for the receiver [1][2].",
+      "reference_answer": "In synchronous message passing, the sender waits until the receiver accepts the message or completes communication; in asynchronous message passing, the sender sends the message and continues work without waiting."
+    },
+    {
+      "id": "q13",
+      "category": "direct",
+      "question": "What is Group Communication in distributed systems and why is it useful?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "verified",
+      "expected_doc_id": "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+      "expected_pages": [
+        4,
+        6
+      ],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:4",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:5",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:6",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:3",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:1"
+      ],
+      "cited_doc_ids": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 0.9197,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.4255,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 646.281,
+      "generation_ms": 1198.05,
+      "total_ms": 1844.78,
+      "predicted_answer": "In distributed systems, group communication refers to the process where multiple nodes or entities communicate with each other as a group [1]. Instead of sending messages to individual recipients, this method allows a sender to transmit information to all members of a group simultaneously [1].\n\nGroup communication is useful for the following reasons:\n*   **Coordination and Synchronization:** It is essential for coordinating actions, sharing data, and ensuring that all participants in the system are informed and synchronized [1].\n*   **Efficiency:** It allows multiple processes to exchange information efficiently [1].\n*   **Application Scenarios:** It is particularly useful for collaborative applications, real-time updates, distributed databases, online meetings, and group messaging applications [1].",
+      "reference_answer": "Group communication allows a sender to transmit information to all members of a group simultaneously rather than individually, useful in collaborative apps, distributed databases, online meetings, and group messaging."
+    },
+    {
+      "id": "q14",
+      "category": "multi_section",
+      "question": "Explain Unicast, Multicast, and Broadcast communication with their examples.",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "verified",
+      "expected_doc_id": "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+      "expected_pages": [
+        4,
+        5
+      ],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:4",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:5",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:6",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:3",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:2"
+      ],
+      "cited_doc_ids": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 1.0,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.5517,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 663.431,
+      "generation_ms": 1280.74,
+      "total_ms": 1944.6,
+      "predicted_answer": "In distributed systems, group communication includes the following three types:\n\n*   **Unicast Communication:** This is a point-to-point method where one sender transmits a message to one specific receiver using the receiver\u2019s unique network address [1]. An example is one computer sending a file directly to another computer [1].\n*   **Multicast Communication:** This method involves one sender transmitting a single message to a selected group of receivers [1]. It is used when only specific nodes need to receive the information [1]. An example is a teacher sending an announcement to students in a single class group [1].\n*   **Broadcast Communication:** This is a method where one sender transmits a message to all nodes in the network without selecting individual receivers [1]. An example is a network administrator sending an alert to every computer in the network [1].",
+      "reference_answer": "Unicast sends from one sender to one specific receiver (sending a file to another computer); Multicast sends to a selected group (teacher sending announcement to one class group); Broadcast sends to all nodes in the network (network administrator alert)."
+    },
+    {
+      "id": "q15",
+      "category": "direct",
+      "question": "What is Remote Procedure Call (RPC) and what banking example is given for it?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "verified",
+      "expected_doc_id": "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+      "expected_pages": [
+        6
+      ],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:6",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:7",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:8",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:9",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:10"
+      ],
+      "cited_doc_ids": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 1.0,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.7429,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 155.129,
+      "generation_ms": 1072.55,
+      "total_ms": 1227.83,
+      "predicted_answer": "Remote Procedure Call (RPC) is a communication mechanism that enables a program to call a function located on another computer as if it were a local function [1]. It manages the network communication between the client and the server [1].\n\nThe banking example provided for RPC is an application that calls `getBalance()` to request an account balance from a remote bank server [1].",
+      "reference_answer": "RPC allows a program to call a function on another computer as if it were local; the example is a banking app calling getBalance() to request an account balance from a remote bank server."
+    },
+    {
+      "id": "q16",
+      "category": "number_lookup",
+      "question": "In the RPC working example, what function and numbers are calculated and what is the returned result?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "verified",
+      "expected_doc_id": "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+      "expected_pages": [
+        7
+      ],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:6",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:7",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:8",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:9",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:10"
+      ],
+      "cited_doc_ids": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 0.5,
+      "ndcg_at_5": 0.6309,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.5714,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 141.024,
+      "generation_ms": 1435.12,
+      "total_ms": 1576.3,
+      "predicted_answer": "In the RPC working example, the client asks the server to calculate 10 + 20 by calling the function `add(10, 20)` [1]. The server performs the calculation and returns the result of 30 to the client [1].",
+      "reference_answer": "The client calls add(10, 20), the server calculates 10 + 20 = 30, and returns 30 to the client."
+    },
+    {
+      "id": "q17",
+      "category": "direct",
+      "question": "What are marshalling and unmarshalling in RPC?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "verified",
+      "expected_doc_id": "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+      "expected_pages": [
+        7
+      ],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:6",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:7",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:8",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:9",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:10"
+      ],
+      "cited_doc_ids": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 0.5,
+      "ndcg_at_5": 0.6309,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.4545,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 679.185,
+      "generation_ms": 1736.36,
+      "total_ms": 2416.03,
+      "predicted_answer": "In the context of Remote Procedure Call (RPC), marshalling and unmarshalling are processes used to handle data transmission between a client and a server:\n\n*   **Marshalling:** This is the process where the client stub packs the function name and arguments into a message [1].\n*   **Unmarshalling:** This is the process where the server stub unpacks the message received from the client [1]. \n\nFor complex data structures, such as arrays, structures, or objects, the data must be converted into a format suitable for network transmission during the marshalling process [2].",
+      "reference_answer": "Marshalling is when the client stub packs the function name and arguments into a message; unmarshalling is when the server stub unpacks the message."
+    },
+    {
+      "id": "q18",
+      "category": "direct",
+      "question": "What are the roles of the Client Stub and Server Stub in RPC?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "verified",
+      "expected_doc_id": "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+      "expected_pages": [
+        7
+      ],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:7",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:8",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:9",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:10",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:6"
+      ],
+      "cited_doc_ids": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 1.0,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.4286,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 120.503,
+      "generation_ms": 1311.73,
+      "total_ms": 1432.4,
+      "predicted_answer": "In Remote Procedure Call (RPC), the roles of the stubs are as follows:\n\n*   **Client Stub:** This component converts the client\u2019s function call into a message that can be transmitted over the network [2]. It is responsible for \"marshalling,\" which involves packing the function name and arguments into a message [2]. When a result is returned, the client stub unpacks it and returns the value to the client program [2].\n*   **Server Stub:** This component converts the received message into a function call for the server procedure [2]. It is responsible for \"unmarshalling,\" which involves unpacking the message sent by the client [2]. Additionally, it prepares the result of the server's calculation to be sent back to the client [2].\n\nCollectively, these stubs serve to hide most of the communication details from the programmer [2].",
+      "reference_answer": "The Client Stub converts the client's function call into a network message, while the Server Stub converts the received message into a function call for the server procedure and prepares the result to send back."
+    },
+    {
+      "id": "q19",
+      "category": "direct",
+      "question": "What is Callback RPC?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "verified",
+      "expected_doc_id": "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+      "expected_pages": [
+        7,
+        8
+      ],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:6",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:7",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:8",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:9",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:10"
+      ],
+      "cited_doc_ids": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 0.5,
+      "ndcg_at_5": 0.6934,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.6552,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 637.143,
+      "generation_ms": 1410.0,
+      "total_ms": 2047.58,
+      "predicted_answer": "Callback RPC is a mechanism where the server makes an RPC call back to the client after it has received and processed the client's original request [1][2]. An example of this is when a client requests a large file; once the file is ready, the server calls the client back to notify it [1][2].",
+      "reference_answer": "Callback RPC is a mechanism in which the server makes an RPC call back to the client after receiving and processing the client's request, such as notifying a client when a large file is ready."
+    },
+    {
+      "id": "q20",
+      "category": "number_lookup",
+      "question": "In the Complicated RPC Student example, what are the Name, RollNo, and Marks?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "verified",
+      "expected_doc_id": "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+      "expected_pages": [
+        8
+      ],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:7",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:8",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:9",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:10",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:6"
+      ],
+      "cited_doc_ids": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 0.5,
+      "ndcg_at_5": 0.6309,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.6207,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 651.358,
+      "generation_ms": 2728.41,
+      "total_ms": 3380.14,
+      "predicted_answer": "In the Complicated RPC Student example, the values are as follows:\n\n*   **Name:** \"Saif\" [1]\n*   **RollNo:** 91 [1]\n*   **Marks:** [80, 75, 90] [1]",
+      "reference_answer": "Name is \"Saif\", RollNo is 91, and Marks are [80, 75, 90]."
+    },
+    {
+      "id": "q21",
+      "category": "direct",
+      "question": "What are the two methods of stub creation in RPC?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "verified",
+      "expected_doc_id": "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+      "expected_pages": [
+        8
+      ],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:7",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:8",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:9",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:10",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:6"
+      ],
+      "cited_doc_ids": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 0.5,
+      "ndcg_at_5": 0.6309,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.7234,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 130.648,
+      "generation_ms": 1402.88,
+      "total_ms": 1533.69,
+      "predicted_answer": "The two methods of stub creation in RPC are:\n\n*   **Manual Stub Creation:** The programmer writes the client and server stub code manually [1].\n*   **Automatic Stub Generation:** An RPC tool generates the stubs from an interface definition, which reduces manual work and errors [1].",
+      "reference_answer": "Manual Stub Creation (programmer writes stubs manually) and Automatic Stub Generation (an RPC tool generates stubs from an interface definition)."
+    },
+    {
+      "id": "q22",
+      "category": "multi_section",
+      "question": "What is Java RMI and what are its five architectural components?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "partial",
+      "expected_doc_id": "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+      "expected_pages": [
+        9
+      ],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:9",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:10",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:11",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:7",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:8"
+      ],
+      "cited_doc_ids": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 1.0,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.54,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 129.107,
+      "generation_ms": 1310.39,
+      "total_ms": 1439.66,
+      "predicted_answer": "Java Remote Method Invocation (RMI) is an object-oriented mechanism that enables a program running on one computer to call methods of an object located on another computer over a network [2].\n\nThe five architectural components of Java RMI are:\n\n1.  **Stub:** A client-side proxy that sends method requests and parameters to the server [2].\n2.  **Skeleton:** A server-side component that receives requests and passes them to the remote object [2].\n3.  **Remote Reference Layer (RRL):** A layer that manages remote object references and supports remote method calls [1][2].\n4.  **Transport Layer:** A layer that transfers messages between the client and server, typically using TCP/IP [1][2].\n5.  **RMI Registry:** A naming service where the server registers a remote object and the client looks it up by name to obtain its stub [1][2].",
+      "reference_answer": "RMI allows a program on one computer to call methods of an object on another computer. Its five components are Stub, Skeleton, Remote Reference Layer (RRL), Transport Layer (TCP/IP), and RMI Registry."
+    },
+    {
+      "id": "q23",
+      "category": "number_lookup",
+      "question": "In the Java RMI calculator example, what numbers are added and what is returned?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "unsupported",
+      "expected_doc_id": "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+      "expected_pages": [
+        10
+      ],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:9",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:10",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:11",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:7",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:8"
+      ],
+      "cited_doc_ids": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 0.5,
+      "ndcg_at_5": 0.6309,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.7586,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 133.371,
+      "generation_ms": 1090.38,
+      "total_ms": 1223.93,
+      "predicted_answer": "In the Java RMI calculator example, the client asks the remote calculator to add 5 and 3 [1]. The server adds these numbers and returns 8 [1].",
+      "reference_answer": "The client asks a remote calculator to add 5 and 3, and the server adds them and returns 8."
+    },
+    {
+      "id": "q24",
+      "category": "direct",
+      "question": "How does Java RMI work step by step from registration to returning the result?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "partial",
+      "expected_doc_id": "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+      "expected_pages": [
+        10
+      ],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:9",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:10",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:11",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:7",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:8"
+      ],
+      "cited_doc_ids": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 0.5,
+      "ndcg_at_5": 0.6309,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.5169,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 144.308,
+      "generation_ms": 1191.39,
+      "total_ms": 1335.89,
+      "predicted_answer": "The step-by-step working of Java RMI is as follows:\n\n1.  **Registration:** The server creates a remote object and registers it in the RMI Registry with a unique name [1][2].\n2.  **Lookup:** The client searches for the remote object by its name in the RMI Registry to obtain a stub, which acts as a helper [1][2].\n3.  **Method Call:** The client calls the required method through the stub and sends the values [1].\n4.  **Request Transmission:** The stub sends the request through the client-side Remote Reference Layer (RRL) and the Transport Layer to the server [1].\n5.  **Execution:** The server performs the requested task [1].\n6.  **Result Return:** The server sends the result back through the network to the client-side stub [1].\n7.  **Delivery:** The stub provides the result to the client program [1].",
+      "reference_answer": "Server creates and registers remote object in RMI Registry; client looks it up to get a stub; client calls method on stub; stub sends request via RRL and Transport Layer; server executes task and returns result through stub."
+    },
+    {
+      "id": "q25",
+      "category": "table_lookup",
+      "question": "What are the differences between RPC and RMI?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "unsupported",
+      "expected_doc_id": "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+      "expected_pages": [
+        10,
+        11
+      ],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:9",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:10",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:11",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:7",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:8"
+      ],
+      "cited_doc_ids": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 0.5,
+      "ndcg_at_5": 0.6934,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.5647,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 488.68,
+      "generation_ms": 3534.48,
+      "total_ms": 4023.61,
+      "predicted_answer": "The differences between Remote Procedure Call (RPC) and Remote Method Invocation (RMI) are as follows:\n\n*   **Core Functionality:** RPC is used to call a remote procedure or function [1]. RMI is used to call a method of a remote object [1].\n*   **Orientation:** RPC is primarily procedure-oriented, whereas RMI is object-oriented [1].\n*   **Environment:** RPC can be used across different programming environments [1]. RMI is primarily designed for Java objects [1].\n*   **Data Handling:** In RPC, parameters and results are passed through the RPC mechanism [1]. In RMI, objects and method parameters are handled using Java's object model [1].\n*   **Examples:** An example of RPC is calling a remote function to calculate tax [1]. An example of RMI is calling a method of a remote `BankAccount` object [1].",
+      "reference_answer": "RPC is procedure-oriented, calls a remote function, works across different programming environments (e.g., calculating tax), whereas RMI is object-oriented, calls a method of a remote object, and is primarily for Java objects using Java's object model (e.g., BankAccount object)."
+    },
+    {
+      "id": "q26",
+      "category": "direct",
+      "question": "What is Cloud Computing and what example is given for it?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "partial",
+      "expected_doc_id": "fade2d58-701a-46dc-ba0a-ab7f0df5120e",
+      "expected_pages": [
+        1
+      ],
+      "top_retrieved_pages": [
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:1",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:2",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:3",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:5",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:2"
+      ],
+      "cited_doc_ids": [
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 1.0,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.2791,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 155.181,
+      "generation_ms": 130.31,
+      "total_ms": 285.67,
+      "predicted_answer": "Based on the provided records in **Module 5 \u2014 Cloud Computing.pdf**:\n\u25cf \u25cf \u25cf \u25cf \u25cf \u25cf Module 5 \u2014 Cloud Computing Q1. Explain Cloud Computing, its Benefits, Architecture and Working. Cloud Computing is the on-demand delivery of computing resources such as servers, storage, databases and software over the Internet. It allows individuals and businesses to access these resources whenever needed without buying, owning or maintaining physical infrastructure. Users typically pay only for the resources they use. Example: Google Drive lets users store and access files online without maintaining their own storage servers. B. Benefits of Cloud Computing Cost Saving: Reduces the need to buy and maintain expensive hardware. Scalability: Resources can be increased or decreased according to demand. Accessibility: Services can be accessed from different locations and devices through the Internet. Reliability: Cloud providers often offer backup and recovery services. Easy Maintenance: The provider manages much of the hardware and infrastructure. Collaboration: Multiple users can access and work on shared files. C. Cloud Computing Architecture Cloud computing architecture consists of the front end, network, and back end. These components work together to provide cloud services. Architecture Diagram CLOUD USERS | v +------------------+ | Front End | | Browser / App | +--------+---------+ | Internet | v +------------------+ | Back End | | Cloud Platform | +--------+---------+ | +-------------+-------------+ \u25cf \u25cf \u25cf \u25cf \u25cf 1. 2. 3. 4. 5. \u25cf \u25cf | | | v v v +---------+ +----------+ +----------+ | Servers | | Storage | | Database | +---------+ +----------+ +----------+ | v Management and Security Main Components Front End: The user side of the cloud system. It includes devices, browsers and applications used to access cloud services. Internet / Network: Connects the user to the cloud provider and carries requests and responses. Back End: The provider\u2019s side, containing the servers, storage, databases and software that process user requests. Management: Monitors and manages cloud resources, performance and usage. Security: Protects data and services through authentication and access control. D. Working of Cloud Computing The user opens a cloud service through a browser or application. The user\u2019s request travels through the Internet to the cloud provider. The cloud system processes the [1].\nAdditionally, **Module 5 \u2014 Cloud Computing.pdf** notes that Security: Protects data and services through authentication and access control. D. Working of Cloud Computing The user opens a cloud service through a browser or application. The user\u2019s request travel [2].",
+      "reference_answer": "Cloud Computing is the on-demand delivery of computing resources (servers, storage, databases, software) over the Internet where users pay only for what they use, such as Google Drive."
+    },
+    {
+      "id": "q27",
+      "category": "multi_section",
+      "question": "List the six benefits of Cloud Computing.",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "partial",
+      "expected_doc_id": "fade2d58-701a-46dc-ba0a-ab7f0df5120e",
+      "expected_pages": [
+        1
+      ],
+      "top_retrieved_pages": [
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:1",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:2",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:3",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:4",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:5"
+      ],
+      "cited_doc_ids": [
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 1.0,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.1161,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 93.892,
+      "generation_ms": 143.37,
+      "total_ms": 237.54,
+      "predicted_answer": "Based on the provided records in **Module 5 \u2014 Cloud Computing.pdf**:\n\u25cf \u25cf \u25cf \u25cf \u25cf \u25cf Module 5 \u2014 Cloud Computing Q1. Explain Cloud Computing, its Benefits, Architecture and Working. Cloud Computing is the on-demand delivery of computing resources such as servers, storage, databases and software over the Internet. It allows individuals and businesses to access these resources whenever needed without buying, owning or maintaining physical infrastructure. Users typically pay only for the resources they use. Example: Google Drive lets users store and access files online without maintaining their own storage servers. B. Benefits of Cloud Computing Cost Saving: Reduces the need to buy and maintain expensive hardware. Scalability: Resources can be increased or decreased according to demand. Accessibility: Services can be accessed from different locations and devices through the Internet. Reliability: Cloud providers often offer backup and recovery services. Easy Maintenance: The provider manages much of the hardware and infrastructure. Collaboration: Multiple users can access and work on shared files. C. Cloud Computing Architecture Cloud computing architecture consists of the front end, network, and back end. These components work together to provide cloud services. Architecture Diagram CLOUD USERS | v +------------------+ | Front End | | Browser / App | +--------+---------+ | Internet | v +------------------+ | Back End | | Cloud Platform | +--------+---------+ | +-------------+-------------+ \u25cf \u25cf \u25cf \u25cf \u25cf 1. 2. 3. 4. 5. \u25cf \u25cf | | | v v v +---------+ +----------+ +----------+ | Servers | | Storage | | Database | +---------+ +----------+ +----------+ | v Management and Security Main Components Front End: The user side of the cloud system. It includes devices, browsers and applications used to access cloud services. Internet / Network: Connects the user to the cloud provider and carries requests and responses. Back End: The provider\u2019s side, containing the servers, storage, databases and software that process user requests. Management: Monitors and manages cloud resources, performance and usage. Security: Protects data and services through authentication and access control. D. Working of Cloud Computing The user opens a cloud service through a browser or application. The user\u2019s request travels through the Internet to the cloud provider. The cloud system processes the [1].\nAdditionally, **Module 5 \u2014 Cloud Computing.pdf** notes that Security: Protects data and services through authentication and access control. D. Working of Cloud Computing The user opens a cloud service through a browser or application. The user\u2019s request travel [2].",
+      "reference_answer": "Cost Saving, Scalability, Accessibility, Reliability, Easy Maintenance, and Collaboration."
+    },
+    {
+      "id": "q28",
+      "category": "multi_section",
+      "question": "What are the main components of Cloud Computing architecture?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "verified",
+      "expected_doc_id": "fade2d58-701a-46dc-ba0a-ab7f0df5120e",
+      "expected_pages": [
+        1,
+        2
+      ],
+      "top_retrieved_pages": [
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:1",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:2",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:3",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:4",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:5"
+      ],
+      "cited_doc_ids": [
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 1.0,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.4571,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 748.13,
+      "generation_ms": 1456.58,
+      "total_ms": 2205.24,
+      "predicted_answer": "The main components of cloud computing architecture are:\n\n*   **Front End:** The user side of the system, which includes the browsers, applications, and devices used to access cloud services [1].\n*   **Internet / Network:** The medium that connects the user to the cloud provider and carries requests and responses [1].\n*   **Back End:** The provider\u2019s side, which contains the software, databases, storage, and servers used to process user requests [1].\n*   **Management:** Responsible for monitoring and managing usage, performance, and cloud resources [1].\n*   **Security:** Protects services and data through access control and authentication [1][2].",
+      "reference_answer": "Front End (user devices/browsers/apps), Internet/Network, Back End (provider servers, storage, databases, software), Management, and Security."
+    },
+    {
+      "id": "q29",
+      "category": "direct",
+      "question": "How does Cloud Computing work step by step when a user accesses a service?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "partial",
+      "expected_doc_id": "fade2d58-701a-46dc-ba0a-ab7f0df5120e",
+      "expected_pages": [
+        2
+      ],
+      "top_retrieved_pages": [
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:2",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:3",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:1",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:5",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:4"
+      ],
+      "cited_doc_ids": [
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 1.0,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.2843,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 135.057,
+      "generation_ms": 120.18,
+      "total_ms": 255.41,
+      "predicted_answer": "Based on the provided records in **Module 5 \u2014 Cloud Computing.pdf**:\nSecurity: Protects data and services through authentication and access control. D. Working of Cloud Computing The user opens a cloud service through a browser or application. The user\u2019s request travels through the Internet to the cloud provider. The cloud system processes the request using its servers, storage or databases. The result is sent back through the Internet to the user. Management and security components help maintain and protect the service. Conclusion Cloud computing provides flexible, Internet-based access to computing resources. Its architecture connects the user\u2019s front end to the provider\u2019s back end through a network, helping users access services remotely while reducing costs and simplifying resource management. Q2. Explain the Different Types of Cloud Deployment Models: Public Cloud, Private Cloud and Hybrid Cloud. Differentiate Between Them. A cloud deployment model describes who owns the cloud infrastructure and who can use it. 1. Public Cloud A public cloud is owned and managed by a cloud provider. Its services are delivered over the Internet and shared among different customers. Example: Amazon Web Services (AWS), Microsoft Azure, and Google Cloud. Advantages: Low initial cost. Easy to scale resources. \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf No need to manage physical infrastructure. Limitation: The organization has less control over the underlying infrastructure. 2. Private Cloud A private cloud is used by one organization only. It may be managed by the organization itself or by an external provider. Example: A bank operating its own private cloud for internal applications. Advantages: Greater control over infrastructure. More control over security and access. Can be customized for the organization. Limitation: It may require higher setup and maintenance costs. 3. Hybrid Cloud A hybrid cloud combines a private cloud with a public cloud. Data and applications can be placed in either environment according to the organization\u2019s needs. Example: A company stores sensitive customer data in its private cloud and uses a public cloud for its website during high traffic. Advantages: Combines control with scalability. Sensitive data can remain in the private cloud. Public cloud resources can be used when extra capacity is needed. Limitation: Managing and connecting both environments [1].\nAdditionally, **Module 5 \u2014 Cloud Computing.pdf** notes that \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf Module 5 \u2014 Cloud Computing Q1. Explain Cloud Computing, its Benefits, Architecture and Working. Cloud Computing is the on-demand delivery of computing resources such as servers, storage, d [2].",
+      "reference_answer": "The user opens a cloud service via browser/app; the request travels over the Internet to the provider; the cloud processes it using servers, storage, or databases; the result is sent back while management and security maintain and protect the service."
+    },
+    {
+      "id": "q30",
+      "category": "direct",
+      "question": "What is a Public Cloud, its advantages, and its limitation?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "partial",
+      "expected_doc_id": "fade2d58-701a-46dc-ba0a-ab7f0df5120e",
+      "expected_pages": [
+        2,
+        3
+      ],
+      "top_retrieved_pages": [
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:2",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:3",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:4",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:5",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:1"
+      ],
+      "cited_doc_ids": [
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 1.0,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.3015,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 629.65,
+      "generation_ms": 135.26,
+      "total_ms": 765.14,
+      "predicted_answer": "Based on the provided records in **Module 5 \u2014 Cloud Computing.pdf**:\nSecurity: Protects data and services through authentication and access control. D. Working of Cloud Computing The user opens a cloud service through a browser or application. The user\u2019s request travels through the Internet to the cloud provider. The cloud system processes the request using its servers, storage or databases. The result is sent back through the Internet to the user. Management and security components help maintain and protect the service. Conclusion Cloud computing provides flexible, Internet-based access to computing resources. Its architecture connects the user\u2019s front end to the provider\u2019s back end through a network, helping users access services remotely while reducing costs and simplifying resource management. Q2. Explain the Different Types of Cloud Deployment Models: Public Cloud, Private Cloud and Hybrid Cloud. Differentiate Between Them. A cloud deployment model describes who owns the cloud infrastructure and who can use it. 1. Public Cloud A public cloud is owned and managed by a cloud provider. Its services are delivered over the Internet and shared among different customers. Example: Amazon Web Services (AWS), Microsoft Azure, and Google Cloud. Advantages: Low initial cost. Easy to scale resources. \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf No need to manage physical infrastructure. Limitation: The organization has less control over the underlying infrastructure. 2. Private Cloud A private cloud is used by one organization only. It may be managed by the organization itself or by an external provider. Example: A bank operating its own private cloud for internal applications. Advantages: Greater control over infrastructure. More control over security and access. Can be customized for the organization. Limitation: It may require higher setup and maintenance costs. 3. Hybrid Cloud A hybrid cloud combines a private cloud with a public cloud. Data and applications can be placed in either environment according to the organization\u2019s needs. Example: A company stores sensitive customer data in its private cloud and uses a public cloud for its website during high traffic. Advantages: Combines control with scalability. Sensitive data can remain in the private cloud. Public cloud resources can be used when extra capacity is needed. Limitation: Managing and connecting both environments [1].\nAdditionally, **Module 5 \u2014 Cloud Computing.pdf** notes that cloud and uses a public cloud for its website during high traffic. Advantages: Combines control with scalability. Sensitive data can remain in the private cloud. Public cloud resources can be used whe [2].",
+      "reference_answer": "A public cloud is owned and managed by a provider and shared among customers over the Internet (AWS, Azure, Google Cloud). Advantages: low initial cost, easy scaling, no physical infrastructure management. Limitation: less control over underlying infrastructure."
+    },
+    {
+      "id": "q31",
+      "category": "direct",
+      "question": "What is a Private Cloud and what example and limitation are mentioned?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "verified",
+      "expected_doc_id": "fade2d58-701a-46dc-ba0a-ab7f0df5120e",
+      "expected_pages": [
+        3
+      ],
+      "top_retrieved_pages": [
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:3",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:4",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:5",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:2",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:1"
+      ],
+      "cited_doc_ids": [
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 1.0,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.7188,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 72.596,
+      "generation_ms": 1055.31,
+      "total_ms": 1128.21,
+      "predicted_answer": "A private cloud is a cloud deployment model used by only one organization [2]. It may be managed by the organization itself or by an external provider [2].\n\n*   **Example:** A bank operating its own private cloud for internal applications [2].\n*   **Limitation:** It may require higher setup and maintenance costs [2].",
+      "reference_answer": "A private cloud is used by one organization only (e.g., a bank operating its own private cloud for internal applications). It offers greater control and security, but may require higher setup and maintenance costs."
+    },
+    {
+      "id": "q32",
+      "category": "direct",
+      "question": "What is a Hybrid Cloud and how do companies use it?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "partial",
+      "expected_doc_id": "fade2d58-701a-46dc-ba0a-ab7f0df5120e",
+      "expected_pages": [
+        3
+      ],
+      "top_retrieved_pages": [
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:2",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:3",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:4",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:5",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:1"
+      ],
+      "cited_doc_ids": [
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 0.5,
+      "ndcg_at_5": 0.6309,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.2551,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 639.107,
+      "generation_ms": 129.52,
+      "total_ms": 769.1,
+      "predicted_answer": "Based on the provided records in **Module 5 \u2014 Cloud Computing.pdf**:\nSecurity: Protects data and services through authentication and access control. D. Working of Cloud Computing The user opens a cloud service through a browser or application. The user\u2019s request travels through the Internet to the cloud provider. The cloud system processes the request using its servers, storage or databases. The result is sent back through the Internet to the user. Management and security components help maintain and protect the service. Conclusion Cloud computing provides flexible, Internet-based access to computing resources. Its architecture connects the user\u2019s front end to the provider\u2019s back end through a network, helping users access services remotely while reducing costs and simplifying resource management. Q2. Explain the Different Types of Cloud Deployment Models: Public Cloud, Private Cloud and Hybrid Cloud. Differentiate Between Them. A cloud deployment model describes who owns the cloud infrastructure and who can use it. 1. Public Cloud A public cloud is owned and managed by a cloud provider. Its services are delivered over the Internet and shared among different customers. Example: Amazon Web Services (AWS), Microsoft Azure, and Google Cloud. Advantages: Low initial cost. Easy to scale resources. \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf No need to manage physical infrastructure. Limitation: The organization has less control over the underlying infrastructure. 2. Private Cloud A private cloud is used by one organization only. It may be managed by the organization itself or by an external provider. Example: A bank operating its own private cloud for internal applications. Advantages: Greater control over infrastructure. More control over security and access. Can be customized for the organization. Limitation: It may require higher setup and maintenance costs. 3. Hybrid Cloud A hybrid cloud combines a private cloud with a public cloud. Data and applications can be placed in either environment according to the organization\u2019s needs. Example: A company stores sensitive customer data in its private cloud and uses a public cloud for its website during high traffic. Advantages: Combines control with scalability. Sensitive data can remain in the private cloud. Public cloud resources can be used when extra capacity is needed. Limitation: Managing and connecting both environments [1].\nAdditionally, **Module 5 \u2014 Cloud Computing.pdf** notes that cloud and uses a public cloud for its website during high traffic. Advantages: Combines control with scalability. Sensitive data can remain in the private cloud. Public cloud resources can be used whe [2].",
+      "reference_answer": "A hybrid cloud combines a private cloud with a public cloud, e.g., storing sensitive customer data in a private cloud while using a public cloud for a website during high traffic. Limitation: managing and connecting both environments can be complex."
+    },
+    {
+      "id": "q33",
+      "category": "table_lookup",
+      "question": "In the Cloud Deployment Models comparison table, how do Public, Private, and Hybrid Cloud differ in Users and Ownership?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "partial",
+      "expected_doc_id": "fade2d58-701a-46dc-ba0a-ab7f0df5120e",
+      "expected_pages": [
+        3
+      ],
+      "top_retrieved_pages": [
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:3",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:4",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:5",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:2",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:1"
+      ],
+      "cited_doc_ids": [
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 1.0,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.2094,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 81.261,
+      "generation_ms": 579.23,
+      "total_ms": 660.72,
+      "predicted_answer": "Based on the provided records in **Module 5 \u2014 Cloud Computing.pdf**:\ncloud and uses a public cloud for its website during high traffic. Advantages: Combines control with scalability. Sensitive data can remain in the private cloud. Public cloud resources can be used when extra capacity is needed. Limitation: Managing and connecting both environments can be complex. Difference Between Cloud Deployment Models Feature Public Cloud Private Cloud Hybrid Cloud Users Multiple customers One organizatio n One organizatio n using both environme nts Ownership Cloud provider Organizatio n or provider Shared across private and public environme nts Cost Usually lower initial cost Usually higher setup cost Depends on usage and setup Control Less control over infrastructu re Greater control Control varies by environme nt Scalability High Depends on available resources Can use public cloud for extra capacity Conclusion: Public cloud offers shared resources, private cloud offers greater organizational control, and hybrid cloud combines both approaches. Q3. Explain the Different Cloud Service Models: IaaS, PaaS and SaaS, with Examples. A cloud service model describes what services the cloud provider offers and what the user is responsible for managing. 1. Infrastructure as a Service (IaaS) IaaS provides basic computing resources such as virtual machines, storage, and networking over the Internet. The user manages the operating system, applications, and data, while the provider manages the physical infrastructure. Example: Amazon EC2 provides virtual servers that users can configure and manage. Simple meaning: Rent computing infrastructure instead of buying it. 2. Platform as a Service (PaaS) PaaS provides a platform for developing, testing, and running applications without requiring users to manage the underlying servers and operating systems. The provider manages the infrastructure and platform, while the user focuses on the application and its data. Example: Google App Engine allows developers to deploy applications without managing the underlying servers. Simple meaning: Use a ready-made platform to build and run applications. \u25cf \u25cf \u25cf 3. Software as a Service (SaaS) SaaS provides ready-to-use software over the Internet. Users access the application through a browser or app, while the provider manages the software and infrastructure. Example: Gmail, Google Docs, and Microsoft 365. Simple meaning: Use software online without installing or managing [1].\nAdditionally, **Module 5 \u2014 Cloud Computing.pdf** notes that Security: Protects data and services through authentication and access control. D. Working of Cloud Computing The user opens a cloud service through a browser or application. The user\u2019s request travel [2].",
+      "reference_answer": "Public Cloud has multiple customers and is owned by the cloud provider; Private Cloud has one organization and is owned by the organization or provider; Hybrid Cloud has one organization using both environments with ownership shared across private and public environments."
+    },
+    {
+      "id": "q34",
+      "category": "table_lookup",
+      "question": "In the Cloud Deployment Models comparison table, how do Public, Private, and Hybrid Cloud compare on Cost, Control, and Scalability?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "verified",
+      "expected_doc_id": "fade2d58-701a-46dc-ba0a-ab7f0df5120e",
+      "expected_pages": [
+        4
+      ],
+      "top_retrieved_pages": [
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:3",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:4",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:5",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:2",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:1"
+      ],
+      "cited_doc_ids": [
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 0.5,
+      "ndcg_at_5": 0.6309,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.7733,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 126.866,
+      "generation_ms": 1919.11,
+      "total_ms": 2046.37,
+      "predicted_answer": "Based on the provided documents, the comparison of Public, Private, and Hybrid Cloud models regarding cost, control, and scalability is as follows:\n\n*   **Cost:**\n    *   **Public Cloud:** Usually has a lower initial cost [1].\n    *   **Private Cloud:** Usually has a higher setup cost [1].\n    *   **Hybrid Cloud:** Depends on usage and setup [1].\n*   **Control:**\n    *   **Public Cloud:** Offers less control over infrastructure [1].\n    *   **Private Cloud:** Offers greater control [1].\n    *   **Hybrid Cloud:** Control varies by environment [1].\n*   **Scalability:**\n    *   **Public Cloud:** High scalability [1].\n    *   **Private Cloud:** Depends on available resources [1].\n    *   **Hybrid Cloud:** Can use public cloud for extra capacity [1].",
+      "reference_answer": "Public Cloud has lower initial cost, less control, and high scalability; Private Cloud has higher setup cost, greater control, and scalability depending on available resources; Hybrid Cloud's cost depends on usage/setup, control varies by environment, and it can use public cloud for extra capacity."
+    },
+    {
+      "id": "q35",
+      "category": "direct",
+      "question": "What is IaaS (Infrastructure as a Service) and what does the user vs provider manage?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "partial",
+      "expected_doc_id": "fade2d58-701a-46dc-ba0a-ab7f0df5120e",
+      "expected_pages": [
+        4,
+        5
+      ],
+      "top_retrieved_pages": [
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:5",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:3",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:4",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:2",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:1"
+      ],
+      "cited_doc_ids": [
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 0.9197,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.2679,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 150.747,
+      "generation_ms": 148.55,
+      "total_ms": 299.47,
+      "predicted_answer": "Based on the provided records in **Module 5 \u2014 Cloud Computing.pdf**:\nService (SaaS) SaaS provides ready-to-use software over the Internet. Users access the application through a browser or app, while the provider manages the software and infrastructure. Example: Gmail, Google Docs, and Microsoft 365. Simple meaning: Use software online without installing or managing its infrastructure. Difference Between IaaS, PaaS and SaaS Feature IaaS PaaS SaaS Provides Computing infrastructure Application development platform Ready-to-use software User manages OS, applications, and data Applications and data Mainly usage and data Provider manages Physical infrastructure Infrastructure and platform Application and infrastructure Example Amazon EC2 Google App Engine Gmail Easy Way to Remember IaaS: Rent infrastructure. PaaS: Use a platform to build applications. SaaS: Use ready-made software. Conclusion: IaaS provides infrastructure, PaaS provides a development platform, and SaaS provides complete software applications over the Internet [1].\nAdditionally, **Module 5 \u2014 Cloud Computing.pdf** notes that cloud and uses a public cloud for its website during high traffic. Advantages: Combines control with scalability. Sensitive data can remain in the private cloud. Public cloud resources can be used whe [2].",
+      "reference_answer": "IaaS provides virtual machines, storage, and networking (e.g., Amazon EC2). The user manages the OS, applications, and data, while the provider manages the physical infrastructure."
+    },
+    {
+      "id": "q36",
+      "category": "direct",
+      "question": "What is PaaS (Platform as a Service) and what example is given?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "partial",
+      "expected_doc_id": "fade2d58-701a-46dc-ba0a-ab7f0df5120e",
+      "expected_pages": [
+        4,
+        5
+      ],
+      "top_retrieved_pages": [
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:5",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:3",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:4",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:1",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:2"
+      ],
+      "cited_doc_ids": [
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 0.9197,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.2857,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 95.945,
+      "generation_ms": 148.33,
+      "total_ms": 244.59,
+      "predicted_answer": "Based on the provided records in **Module 5 \u2014 Cloud Computing.pdf**:\nService (SaaS) SaaS provides ready-to-use software over the Internet. Users access the application through a browser or app, while the provider manages the software and infrastructure. Example: Gmail, Google Docs, and Microsoft 365. Simple meaning: Use software online without installing or managing its infrastructure. Difference Between IaaS, PaaS and SaaS Feature IaaS PaaS SaaS Provides Computing infrastructure Application development platform Ready-to-use software User manages OS, applications, and data Applications and data Mainly usage and data Provider manages Physical infrastructure Infrastructure and platform Application and infrastructure Example Amazon EC2 Google App Engine Gmail Easy Way to Remember IaaS: Rent infrastructure. PaaS: Use a platform to build applications. SaaS: Use ready-made software. Conclusion: IaaS provides infrastructure, PaaS provides a development platform, and SaaS provides complete software applications over the Internet [1].\nAdditionally, **Module 5 \u2014 Cloud Computing.pdf** notes that cloud and uses a public cloud for its website during high traffic. Advantages: Combines control with scalability. Sensitive data can remain in the private cloud. Public cloud resources can be used whe [2].",
+      "reference_answer": "PaaS provides a platform for developing, testing, and running applications (e.g., Google App Engine). The user manages applications and data, while the provider manages infrastructure and platform."
+    },
+    {
+      "id": "q37",
+      "category": "table_lookup",
+      "question": "In the IaaS, PaaS, and SaaS comparison table, what does SaaS provide, who manages it, and what is the example?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "partial",
+      "expected_doc_id": "fade2d58-701a-46dc-ba0a-ab7f0df5120e",
+      "expected_pages": [
+        5
+      ],
+      "top_retrieved_pages": [
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:5",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:3",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:4",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:1",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:2"
+      ],
+      "cited_doc_ids": [
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 1.0,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.3509,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 148.958,
+      "generation_ms": 530.69,
+      "total_ms": 679.87,
+      "predicted_answer": "Based on the provided records in **Module 5 \u2014 Cloud Computing.pdf**:\nService (SaaS) SaaS provides ready-to-use software over the Internet. Users access the application through a browser or app, while the provider manages the software and infrastructure. Example: Gmail, Google Docs, and Microsoft 365. Simple meaning: Use software online without installing or managing its infrastructure. Difference Between IaaS, PaaS and SaaS Feature IaaS PaaS SaaS Provides Computing infrastructure Application development platform Ready-to-use software User manages OS, applications, and data Applications and data Mainly usage and data Provider manages Physical infrastructure Infrastructure and platform Application and infrastructure Example Amazon EC2 Google App Engine Gmail Easy Way to Remember IaaS: Rent infrastructure. PaaS: Use a platform to build applications. SaaS: Use ready-made software. Conclusion: IaaS provides infrastructure, PaaS provides a development platform, and SaaS provides complete software applications over the Internet [1].\nAdditionally, **Module 5 \u2014 Cloud Computing.pdf** notes that cloud and uses a public cloud for its website during high traffic. Advantages: Combines control with scalability. Sensitive data can remain in the private cloud. Public cloud resources can be used whe [2].",
+      "reference_answer": "SaaS provides ready-to-use software; the user manages mainly usage and data while the provider manages the application and infrastructure; examples include Gmail, Google Docs, and Microsoft 365."
+    },
+    {
+      "id": "q38",
+      "category": "multi_section",
+      "question": "What is the easy way to remember IaaS, PaaS, and SaaS?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "partial",
+      "expected_doc_id": "fade2d58-701a-46dc-ba0a-ab7f0df5120e",
+      "expected_pages": [
+        5
+      ],
+      "top_retrieved_pages": [
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:5",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:3",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:4",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:1",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:2"
+      ],
+      "cited_doc_ids": [
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 1.0,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.2308,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 312.001,
+      "generation_ms": 138.39,
+      "total_ms": 450.89,
+      "predicted_answer": "Based on the provided records in **Module 5 \u2014 Cloud Computing.pdf**:\nService (SaaS) SaaS provides ready-to-use software over the Internet. Users access the application through a browser or app, while the provider manages the software and infrastructure. Example: Gmail, Google Docs, and Microsoft 365. Simple meaning: Use software online without installing or managing its infrastructure. Difference Between IaaS, PaaS and SaaS Feature IaaS PaaS SaaS Provides Computing infrastructure Application development platform Ready-to-use software User manages OS, applications, and data Applications and data Mainly usage and data Provider manages Physical infrastructure Infrastructure and platform Application and infrastructure Example Amazon EC2 Google App Engine Gmail Easy Way to Remember IaaS: Rent infrastructure. PaaS: Use a platform to build applications. SaaS: Use ready-made software. Conclusion: IaaS provides infrastructure, PaaS provides a development platform, and SaaS provides complete software applications over the Internet [1].\nAdditionally, **Module 5 \u2014 Cloud Computing.pdf** notes that cloud and uses a public cloud for its website during high traffic. Advantages: Combines control with scalability. Sensitive data can remain in the private cloud. Public cloud resources can be used whe [2].",
+      "reference_answer": "IaaS: Rent infrastructure. PaaS: Use a platform to build applications. SaaS: Use ready-made software."
+    },
+    {
+      "id": "q39",
+      "category": "unanswerable",
+      "question": "What is Lamport's Logical Clock algorithm and how are vector clocks updated?",
+      "is_answerable": false,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "partial",
+      "expected_doc_id": null,
+      "expected_pages": [],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:3",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:4",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:1",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:2",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:5"
+      ],
+      "cited_doc_ids": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 1.0,
+      "citation_precision": 0.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.0686,
+      "refusal_accuracy": 0.0,
+      "retrieval_ms": 71.564,
+      "generation_ms": 148.69,
+      "total_ms": 220.45,
+      "predicted_answer": "Based on the provided records in **MODULE 1 \u2013 INTRODUCTION TO DISTRIBUTED COMPUTING CONCEPTS.pdf**:\nmay delay or lose messages. Concurrency: Many computers may access or modify the same data simultaneously. Proper coordination is required to prevent incorrect results. Transparency: The system should hide internal details such as resource location and individual computer failures from users. Synchronization: Different computers have their own clocks, which may not show the same time. Clock synchronization is required to maintain the correct order of events. Conclusion A good distributed system must handle communication delays, failures, security and coordination while providing efficient and reliable services. Q3. Explain Inter Process Communication (IPC) in distributed systems. Describe the message-passing mechanism and its working. 1. Definition Inter Process Communication (IPC) is a mechanism that allows two or more processes to communicate and exchange information. In distributed systems, processes running on different computers communicate through a network by sending and receiving messages. Example: A messaging application sends information from one device to a server, which delivers it to another device. 2. Need for IPC Sharing information between processes. Coordinating activities between computers. Requesting services from another computer. Sharing resources and completing tasks together 3. Message-Passing Mechanism Message passing is a method of communication in which processes exchange data using two basic operations: Send: A process sends a message to another process. Receive: A process receives a message sent by another process. The message may contain data, a request or a response. 4. Working of Message Passing The sender process prepares a message. The sender sends the message through the network. The network delivers the message to the destination computer. The receiver process receives the message. The receiver processes the message and may send a reply. 1. 2. \u25cf \u25cf \u25cf Diagram Computer A Computer B Sender Process Receiver Process | | |------- Send Message ------>| | | |<--------- Reply -----------| | | 5. Types of Message Passing Synchronous Message Passing: The sender waits until the receiver accepts the message or completes the communication. Asynchronous Message Passing: The sender sends the message and continues its work without waiting for the receiver. Conclusion IPC helps processes running on different computers communicate and coordinate their activities. Message [1].\nAdditionally, **MODULE 1 \u2013 INTRODUCTION TO DISTRIBUTED COMPUTING CONCEPTS.pdf** notes that \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf 1. 2. MODULE 1 \u2013 INTRODUCTION TO DISTRIBUTED COMPUTING CONCEPTS Q1. Define Distributed Systems. Explain the characteristics and different models of distributed computing. A Dis [2].",
+      "reference_answer": "The provided documents do not contain sufficient information to answer this question."
+    },
+    {
+      "id": "q40",
+      "category": "unanswerable",
+      "question": "Explain the two-phase commit (2PC) protocol and its coordinator failure recovery steps.",
+      "is_answerable": false,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "partial",
+      "expected_doc_id": null,
+      "expected_pages": [],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:3",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:4",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:5",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:6",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:1"
+      ],
+      "cited_doc_ids": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 1.0,
+      "citation_precision": 0.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.0706,
+      "refusal_accuracy": 0.0,
+      "retrieval_ms": 101.952,
+      "generation_ms": 121.32,
+      "total_ms": 223.57,
+      "predicted_answer": "Based on the provided records in **MODULE 1 \u2013 INTRODUCTION TO DISTRIBUTED COMPUTING CONCEPTS.pdf**:\nmay delay or lose messages. Concurrency: Many computers may access or modify the same data simultaneously. Proper coordination is required to prevent incorrect results. Transparency: The system should hide internal details such as resource location and individual computer failures from users. Synchronization: Different computers have their own clocks, which may not show the same time. Clock synchronization is required to maintain the correct order of events. Conclusion A good distributed system must handle communication delays, failures, security and coordination while providing efficient and reliable services. Q3. Explain Inter Process Communication (IPC) in distributed systems. Describe the message-passing mechanism and its working. 1. Definition Inter Process Communication (IPC) is a mechanism that allows two or more processes to communicate and exchange information. In distributed systems, processes running on different computers communicate through a network by sending and receiving messages. Example: A messaging application sends information from one device to a server, which delivers it to another device. 2. Need for IPC Sharing information between processes. Coordinating activities between computers. Requesting services from another computer. Sharing resources and completing tasks together 3. Message-Passing Mechanism Message passing is a method of communication in which processes exchange data using two basic operations: Send: A process sends a message to another process. Receive: A process receives a message sent by another process. The message may contain data, a request or a response. 4. Working of Message Passing The sender process prepares a message. The sender sends the message through the network. The network delivers the message to the destination computer. The receiver process receives the message. The receiver processes the message and may send a reply. 1. 2. \u25cf \u25cf \u25cf Diagram Computer A Computer B Sender Process Receiver Process | | |------- Send Message ------>| | | |<--------- Reply -----------| | | 5. Types of Message Passing Synchronous Message Passing: The sender waits until the receiver accepts the message or completes the communication. Asynchronous Message Passing: The sender sends the message and continues its work without waiting for the receiver. Conclusion IPC helps processes running on different computers communicate and coordinate their activities. Message [1].\nAdditionally, **MODULE 1 \u2013 INTRODUCTION TO DISTRIBUTED COMPUTING CONCEPTS.pdf** notes that waits until the receiver accepts the message or completes the communication. Asynchronous Message Passing: The sender sends the message and continues its work without waiting for the receiver. Conclus [2].",
+      "reference_answer": "The provided documents do not contain sufficient information to answer this question."
+    },
+    {
+      "id": "q41",
+      "category": "unanswerable",
+      "question": "What is the Raft consensus algorithm and how does leader election work?",
+      "is_answerable": false,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "partial",
+      "expected_doc_id": null,
+      "expected_pages": [],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:3",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:4",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:1",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:2",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:5"
+      ],
+      "cited_doc_ids": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 1.0,
+      "citation_precision": 0.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.0686,
+      "refusal_accuracy": 0.0,
+      "retrieval_ms": 98.395,
+      "generation_ms": 541.19,
+      "total_ms": 639.87,
+      "predicted_answer": "Based on the provided records in **MODULE 1 \u2013 INTRODUCTION TO DISTRIBUTED COMPUTING CONCEPTS.pdf**:\nmay delay or lose messages. Concurrency: Many computers may access or modify the same data simultaneously. Proper coordination is required to prevent incorrect results. Transparency: The system should hide internal details such as resource location and individual computer failures from users. Synchronization: Different computers have their own clocks, which may not show the same time. Clock synchronization is required to maintain the correct order of events. Conclusion A good distributed system must handle communication delays, failures, security and coordination while providing efficient and reliable services. Q3. Explain Inter Process Communication (IPC) in distributed systems. Describe the message-passing mechanism and its working. 1. Definition Inter Process Communication (IPC) is a mechanism that allows two or more processes to communicate and exchange information. In distributed systems, processes running on different computers communicate through a network by sending and receiving messages. Example: A messaging application sends information from one device to a server, which delivers it to another device. 2. Need for IPC Sharing information between processes. Coordinating activities between computers. Requesting services from another computer. Sharing resources and completing tasks together 3. Message-Passing Mechanism Message passing is a method of communication in which processes exchange data using two basic operations: Send: A process sends a message to another process. Receive: A process receives a message sent by another process. The message may contain data, a request or a response. 4. Working of Message Passing The sender process prepares a message. The sender sends the message through the network. The network delivers the message to the destination computer. The receiver process receives the message. The receiver processes the message and may send a reply. 1. 2. \u25cf \u25cf \u25cf Diagram Computer A Computer B Sender Process Receiver Process | | |------- Send Message ------>| | | |<--------- Reply -----------| | | 5. Types of Message Passing Synchronous Message Passing: The sender waits until the receiver accepts the message or completes the communication. Asynchronous Message Passing: The sender sends the message and continues its work without waiting for the receiver. Conclusion IPC helps processes running on different computers communicate and coordinate their activities. Message [1].\nAdditionally, **MODULE 1 \u2013 INTRODUCTION TO DISTRIBUTED COMPUTING CONCEPTS.pdf** notes that \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf 1. 2. MODULE 1 \u2013 INTRODUCTION TO DISTRIBUTED COMPUTING CONCEPTS Q1. Define Distributed Systems. Explain the characteristics and different models of distributed computing. A Dis [2].",
+      "reference_answer": "The provided documents do not contain sufficient information to answer this question."
+    },
+    {
+      "id": "q42",
+      "category": "unanswerable",
+      "question": "What are the exact hourly pricing rates in USD for AWS EC2 t3.micro instances?",
+      "is_answerable": false,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "partial",
+      "expected_doc_id": null,
+      "expected_pages": [],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:2",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:3",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:3",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:4",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:5"
+      ],
+      "cited_doc_ids": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 1.0,
+      "citation_precision": 0.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.0379,
+      "refusal_accuracy": 0.0,
+      "retrieval_ms": 105.8,
+      "generation_ms": 215.03,
+      "total_ms": 321.16,
+      "predicted_answer": "Based on the provided records in **MODULE 1 \u2013 INTRODUCTION TO DISTRIBUTED COMPUTING CONCEPTS.pdf**:\nMicroservices Model: In this model, an application is divided into small, independent services that communicate through APIs. For example, an online platform may use separate services for streaming, search and billing. Cluster Computing Model: In this model, closely connected computers work together as a single system to perform tasks. For example, computers used for weather forecasting. Grid Computing Model: In this model, computers from different locations or organizations share their resources to solve large tasks. For example, CERN\u2019s Worldwide LHC Computing Grid. Cloud Computing Model: In this model, computing resources such as servers, storage and software are provided over the internet on demand. For example, Amazon Web Services (AWS) and Google Drive. Diagram Client 1 Client 2 \\ / \\ / Network ------ Client 3 | Web Server | Database Conclusion Distributed systems allow multiple computers to work together, share resources and provide reliable and scalable services. Q2. Discuss the major issues and challenges involved in designing distributed systems. Designing a distributed system is difficult because multiple computers must work together even though they may be located in different places and communicate through a network. Major Issues and Challenges Heterogeneity: Different computers may use different hardware, operating systems and programming languages. The system must allow them to communicate. Scalability: The system should continue working efficiently when the number of users, computers or amount of data increases. Fault Tolerance: A computer or network connection may fail. The system should continue providing services as much as possible. Backup servers and data replication help achieve this. 4. 5. 6. 7. 8. 1. 2. 3. 4. \u25cf \u25cf 1. 2. 3. 4. 5. Security: Data travelling through networks may be accessed by unauthorised users. Authentication, encryption and access control are used to protect the system. Communication Delay: Messages sent between computers may take time to reach their destination. Network congestion or failure may delay or lose messages. Concurrency: Many computers may access or modify the same data simultaneously. Proper coordination is required to prevent incorrect results. Transparency: The system should hide internal details such as resource location and individual computer failures from users. Synchronization: [1].\nAdditionally, **Module 5 \u2014 Cloud Computing.pdf** notes that cloud and uses a public cloud for its website during high traffic. Advantages: Combines control with scalability. Sensitive data can remain in the private cloud. Public cloud resources can be used whe [2].",
+      "reference_answer": "The provided documents do not contain sufficient information to answer this question."
+    },
+    {
+      "id": "q43",
+      "category": "unanswerable",
+      "question": "How does Kubernetes schedule pods across worker nodes using kube-scheduler?",
+      "is_answerable": false,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "partial",
+      "expected_doc_id": null,
+      "expected_pages": [],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:3",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:4",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:2",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:1",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:5"
+      ],
+      "cited_doc_ids": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 1.0,
+      "citation_precision": 0.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.0765,
+      "refusal_accuracy": 0.0,
+      "retrieval_ms": 95.455,
+      "generation_ms": 155.37,
+      "total_ms": 251.04,
+      "predicted_answer": "Based on the provided records in **MODULE 1 \u2013 INTRODUCTION TO DISTRIBUTED COMPUTING CONCEPTS.pdf**:\nmay delay or lose messages. Concurrency: Many computers may access or modify the same data simultaneously. Proper coordination is required to prevent incorrect results. Transparency: The system should hide internal details such as resource location and individual computer failures from users. Synchronization: Different computers have their own clocks, which may not show the same time. Clock synchronization is required to maintain the correct order of events. Conclusion A good distributed system must handle communication delays, failures, security and coordination while providing efficient and reliable services. Q3. Explain Inter Process Communication (IPC) in distributed systems. Describe the message-passing mechanism and its working. 1. Definition Inter Process Communication (IPC) is a mechanism that allows two or more processes to communicate and exchange information. In distributed systems, processes running on different computers communicate through a network by sending and receiving messages. Example: A messaging application sends information from one device to a server, which delivers it to another device. 2. Need for IPC Sharing information between processes. Coordinating activities between computers. Requesting services from another computer. Sharing resources and completing tasks together 3. Message-Passing Mechanism Message passing is a method of communication in which processes exchange data using two basic operations: Send: A process sends a message to another process. Receive: A process receives a message sent by another process. The message may contain data, a request or a response. 4. Working of Message Passing The sender process prepares a message. The sender sends the message through the network. The network delivers the message to the destination computer. The receiver process receives the message. The receiver processes the message and may send a reply. 1. 2. \u25cf \u25cf \u25cf Diagram Computer A Computer B Sender Process Receiver Process | | |------- Send Message ------>| | | |<--------- Reply -----------| | | 5. Types of Message Passing Synchronous Message Passing: The sender waits until the receiver accepts the message or completes the communication. Asynchronous Message Passing: The sender sends the message and continues its work without waiting for the receiver. Conclusion IPC helps processes running on different computers communicate and coordinate their activities. Message [1].\nAdditionally, **MODULE 1 \u2013 INTRODUCTION TO DISTRIBUTED COMPUTING CONCEPTS.pdf** notes that Microservices Model: In this model, an application is divided into small, independent services that communicate through APIs. For example, an online platform may use separate services for streaming, s [2].",
+      "reference_answer": "The provided documents do not contain sufficient information to answer this question."
+    },
+    {
+      "id": "q44",
+      "category": "unanswerable",
+      "question": "What is the CAP theorem and how does Cassandra trade off consistency for availability?",
+      "is_answerable": false,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "partial",
+      "expected_doc_id": null,
+      "expected_pages": [],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:2",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:3",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:1",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:4",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:1"
+      ],
+      "cited_doc_ids": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 1.0,
+      "citation_precision": 0.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.0396,
+      "refusal_accuracy": 0.0,
+      "retrieval_ms": 100.043,
+      "generation_ms": 550.1,
+      "total_ms": 650.33,
+      "predicted_answer": "Based on the provided records in **MODULE 1 \u2013 INTRODUCTION TO DISTRIBUTED COMPUTING CONCEPTS.pdf**:\nMicroservices Model: In this model, an application is divided into small, independent services that communicate through APIs. For example, an online platform may use separate services for streaming, search and billing. Cluster Computing Model: In this model, closely connected computers work together as a single system to perform tasks. For example, computers used for weather forecasting. Grid Computing Model: In this model, computers from different locations or organizations share their resources to solve large tasks. For example, CERN\u2019s Worldwide LHC Computing Grid. Cloud Computing Model: In this model, computing resources such as servers, storage and software are provided over the internet on demand. For example, Amazon Web Services (AWS) and Google Drive. Diagram Client 1 Client 2 \\ / \\ / Network ------ Client 3 | Web Server | Database Conclusion Distributed systems allow multiple computers to work together, share resources and provide reliable and scalable services. Q2. Discuss the major issues and challenges involved in designing distributed systems. Designing a distributed system is difficult because multiple computers must work together even though they may be located in different places and communicate through a network. Major Issues and Challenges Heterogeneity: Different computers may use different hardware, operating systems and programming languages. The system must allow them to communicate. Scalability: The system should continue working efficiently when the number of users, computers or amount of data increases. Fault Tolerance: A computer or network connection may fail. The system should continue providing services as much as possible. Backup servers and data replication help achieve this. 4. 5. 6. 7. 8. 1. 2. 3. 4. \u25cf \u25cf 1. 2. 3. 4. 5. Security: Data travelling through networks may be accessed by unauthorised users. Authentication, encryption and access control are used to protect the system. Communication Delay: Messages sent between computers may take time to reach their destination. Network congestion or failure may delay or lose messages. Concurrency: Many computers may access or modify the same data simultaneously. Proper coordination is required to prevent incorrect results. Transparency: The system should hide internal details such as resource location and individual computer failures from users. Synchronization: [1].\nAdditionally, **MODULE 1 \u2013 INTRODUCTION TO DISTRIBUTED COMPUTING CONCEPTS.pdf** notes that \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf \u25cf 1. 2. MODULE 1 \u2013 INTRODUCTION TO DISTRIBUTED COMPUTING CONCEPTS Q1. Define Distributed Systems. Explain the characteristics and different models of distributed computing. A Dis [2].",
+      "reference_answer": "The provided documents do not contain sufficient information to answer this question."
+    }
+  ]
+}
