@@ -540,10 +540,13 @@ def extract_pdf(file_path: Path) -> list[ExtractedItem]:
                 ):
                     described_images += 1
                     embedded = document.extract_image(xref)
-                    description = describe_image(
-                        embedded.get("image", b""),
-                        f"image/{embedded.get('ext', 'png')}",
-                    )
+                    try:
+                        description = describe_image(
+                            embedded.get("image", b""),
+                            f"image/{embedded.get('ext', 'png')}",
+                        )
+                    except ProcessingError:
+                        description = None
                     if description:
                         content["description"] = description
                 items.append(

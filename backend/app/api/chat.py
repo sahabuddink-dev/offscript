@@ -213,6 +213,7 @@ def post_message(
                     "content_type": r.content_type,
                     "score": r.score,
                     "element_ids": [str(e) for e in (r.element_ids or [])],
+                    "parent_text": getattr(r, "parent_text", None),
                 })
         except Exception as e:
             logger.warning("Retrieval failed in chat: %s", e)
@@ -367,6 +368,7 @@ def stream_message(
                         "content_type": r.content_type,
                         "score": r.score,
                         "element_ids": [str(e) for e in (r.element_ids or [])],
+                        "parent_text": getattr(r, "parent_text", None),
                     })
             except Exception as e:
                 logger.warning("Retrieval stream error: %s", e)

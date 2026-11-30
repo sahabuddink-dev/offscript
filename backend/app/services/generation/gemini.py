@@ -84,7 +84,7 @@ class GeminiGenerator:
                 doc_name = src.get("document_filename") or src.get("filename") or "Document"
                 page = src.get("page_start") or src.get("page")
                 loc = f"Page {page}" if page else (src.get("content_type") or "Excerpt")
-                text = src.get("text", "").strip()
+                text = (src.get("parent_text") or src.get("text") or "").strip()
                 prompt_parts.append(f"[{idx}] Source: {doc_name} ({loc})\n{text}\n")
 
         prompt_parts.append("=" * 40)

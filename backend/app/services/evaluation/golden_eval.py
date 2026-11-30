@@ -201,6 +201,7 @@ def run_golden_evaluation(
                     "element_ids": [str(e) for e in (r.element_ids or [])],
                     "score": r.score,
                     "text": r.text,
+                    "parent_text": getattr(r, "parent_text", None),
                 }
                 for r in top5_chunks
             ]

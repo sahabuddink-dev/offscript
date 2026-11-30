@@ -71,6 +71,8 @@ class HybridSearchResult:
     dense_score: float | None = None
     sparse_score: float | None = None
     document_filename: str | None = None
+    parent_chunk_id: uuid.UUID | None = None
+    parent_text: str | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -346,9 +348,20 @@ class HybridRetriever:
 
         # Map authorized chunks by id
         chunk_map: dict[uuid.UUID, tuple[Chunk, str]] = {}
+        parent_ids: set[uuid.UUID] = set()
         for chunk, doc_filename, doc_status in chunk_rows:
             if chunk.doc_id in clean_doc_ids and doc_status != "deleted":
                 chunk_map[chunk.id] = (chunk, doc_filename)
+                if getattr(chunk, "parent_chunk_id", None):
+                    parent_ids.add(chunk.parent_chunk_id)
+
+        parent_text_map: dict[uuid.UUID, str] = {}
+        if parent_ids:
+            parent_rows = db.scalars(
+                select(Chunk).where(Chunk.id.in_(list(parent_ids)))
+            ).all()
+            for p_chunk in parent_rows:
+                parent_text_map[p_chunk.id] = p_chunk.text
 
         final_results: list[HybridSearchResult] = []
         for cand in rerank_candidates_list:
@@ -394,6 +407,10 @@ class HybridRetriever:
                     dense_score=cand.dense_score if hasattr(cand, "dense_score") else None,
                     sparse_score=cand.sparse_score if hasattr(cand, "sparse_score") else None,
                     document_filename=doc_filename,
+                    parent_chunk_id=getattr(chunk, "parent_chunk_id", None),
+                    parent_text=parent_text_map.get(getattr(chunk, "parent_chunk_id", None))
+                    if getattr(chunk, "parent_chunk_id", None)
+                    else None,
                     metadata=meta,
                 )
             )

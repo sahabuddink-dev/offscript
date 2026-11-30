@@ -50,6 +50,7 @@ def search_chunks_sparse(
         .join(Document, Document.id == Chunk.doc_id)
         .where(
             Chunk.doc_id.in_(document_ids),
+            Chunk.is_parent.is_(False),
             Document.status != "deleted",
             text_vector.bool_op("@@")(text_query),
         )

@@ -162,7 +162,7 @@ class ChunkingTests(unittest.TestCase):
 
         self.assertTrue(chunk_records)
         self.assertEqual(chunk_records[0].doc_id, self.document.id)
-        self.assertEqual(chunk_records[0].strategy, "structure_aware")
+        self.assertEqual(chunk_records[0].strategy, "hierarchical_v2")
         self.assertTrue(chunk_records[0].embed_text)
 
     def test_persistence_replaces_same_document_version_without_duplicates(self):
@@ -221,10 +221,13 @@ class ChunkingTests(unittest.TestCase):
             strategy_name="custom_strategy",
         )
 
-        self.assertEqual(len(first_result), 1)
-        self.assertEqual(len(second_result), 1)
-        self.assertEqual(len(session.chunks), 2)
-        persisted = next(chunk for chunk in session.chunks if chunk.doc_version == 1)
+        first_children = [c for c in first_result if not c.is_parent]
+        second_children = [c for c in second_result if not c.is_parent]
+        self.assertEqual(len(first_children), 1)
+        self.assertEqual(len(second_children), 1)
+        persisted = next(
+            chunk for chunk in session.chunks if chunk.doc_version == 1 and not chunk.is_parent
+        )
         self.assertEqual(persisted.doc_id, self.document.id)
         self.assertEqual(persisted.owner_id, owner_id)
         self.assertEqual(persisted.page_start, 4)
@@ -240,7 +243,7 @@ class ChunkingTests(unittest.TestCase):
             id=uuid.uuid4(),
             document_id=self.document.id,
             content_type="paragraph",
-            content={"text": " ".join(["first"] * 351)},
+            content={"text": " ".join(["first"] * 420)},
             page_number=1,
             content_order=1,
             source={},

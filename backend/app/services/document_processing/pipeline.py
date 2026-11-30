@@ -132,7 +132,7 @@ def process_document(
                 document_id,
                 doc_version=resolved_version,
                 owner_id=resolved_owner_id,
-                strategy_name="structure_aware",
+                strategy_name="hierarchical_v2",
             )
 
             index = vector_index if vector_index is not None else ChromaVectorIndex()
