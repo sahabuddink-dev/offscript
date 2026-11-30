@@ -67,10 +67,44 @@ function AppContent() {
   );
 }
 
+class AppErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, message: "" };
+  }
+
+  static getDerivedStateFromError(error) {
+    return { hasError: true, message: error?.message || "Unexpected rendering error" };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <main className="app-shell" style={{ display: "grid", placeItems: "center" }}>
+          <div className="state-card" style={{ padding: "32px", maxWidth: "520px" }} role="alert">
+            <h2 style={{ marginTop: 0 }}>Something went wrong</h2>
+            <p>{this.state.message}</p>
+            <button
+              type="button"
+              className="button button-primary"
+              onClick={() => window.location.reload()}
+            >
+              Reload Application
+            </button>
+          </div>
+        </main>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function App() {
   return (
-    <AuthProvider>
-      <AppContent />
-    </AuthProvider>
+    <AppErrorBoundary>
+      <AuthProvider>
+        <AppContent />
+      </AuthProvider>
+    </AppErrorBoundary>
   );
 }

@@ -43,17 +43,101 @@ export default function ContentViewerModal({ document, onClose, onProcessRequest
     ...Array.from(new Set(contentList.map((item) => item.content_type).filter(Boolean))),
   ];
 
+  const extractDisplayText = (rawContent) => {
+    if (rawContent == null) return "";
+    if (typeof rawContent === "string") return rawContent;
+    if (typeof rawContent !== "object") return String(rawContent);
+
+    if (typeof rawContent.text === "string") return rawContent.text;
+    if (typeof rawContent.description === "string") return rawContent.description;
+
+    if (Array.isArray(rawContent.headers) || Array.isArray(rawContent.rows)) {
+      const lines = [];
+      if (Array.isArray(rawContent.headers) && rawContent.headers.length > 0) {
+        lines.push(rawContent.headers.join(" | "));
+      }
+      if (Array.isArray(rawContent.rows)) {
+        for (const row of rawContent.rows) {
+          lines.push(Array.isArray(row) ? row.join(" | ") : String(row));
+        }
+      }
+      return lines.join("\n");
+    }
+
+    if (Array.isArray(rawContent.cells)) {
+      return rawContent.cells
+        .map((cell) => (cell && typeof cell === "object" ? cell.value ?? "" : cell ?? ""))
+        .join(" | ");
+    }
+
+    if (typeof rawContent.reference === "string") {
+      const extras = [];
+      if (rawContent.chart_type) extras.push(rawContent.chart_type);
+      if (Array.isArray(rawContent.series) && rawContent.series.length > 0) {
+        extras.push(`Series: ${rawContent.series.join(", ")}`);
+      }
+      return extras.length > 0
+        ? `${rawContent.reference} (${extras.join(" • ")})`
+        : rawContent.reference;
+    }
+
+    if (typeof rawContent.name === "string") {
+      return rawContent.max_row != null
+        ? `Sheet: ${rawContent.name} (${rawContent.max_row} rows × ${rawContent.max_column ?? "?"} cols)`
+        : rawContent.name;
+    }
+
+    return JSON.stringify(rawContent, null, 2);
+  };
+
   const filteredItems = contentList.filter((item) => {
     const matchesType = filterType === "all" || item.content_type === filterType;
+    const textValue = extractDisplayText(item.content);
     const matchesSearch =
       !searchQuery.trim() ||
-      item.content?.toLowerCase().includes(searchQuery.toLowerCase().trim());
+      textValue.toLowerCase().includes(searchQuery.toLowerCase().trim());
     return matchesType && matchesSearch;
   });
 
   const renderContentBody = (item) => {
     const type = item.content_type?.toLowerCase() || "";
-    const text = item.content || "";
+    const raw = item.content;
+
+    if (
+      type.includes("table") &&
+      raw &&
+      typeof raw === "object" &&
+      (Array.isArray(raw.headers) || Array.isArray(raw.rows))
+    ) {
+      const headers = Array.isArray(raw.headers) ? raw.headers : [];
+      const rows = Array.isArray(raw.rows) ? raw.rows : [];
+      return (
+        <div className="content-table-wrapper">
+          <table className="chat-table">
+            {headers.length > 0 && (
+              <thead>
+                <tr>
+                  {headers.map((h, i) => (
+                    <th key={i}>{String(h ?? "")}</th>
+                  ))}
+                </tr>
+              </thead>
+            )}
+            <tbody>
+              {rows.map((row, rIdx) => (
+                <tr key={rIdx}>
+                  {(Array.isArray(row) ? row : [row]).map((cell, cIdx) => (
+                    <td key={cIdx}>{String(cell ?? "")}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      );
+    }
+
+    const text = extractDisplayText(raw);
 
     if (type.includes("table")) {
       return (
