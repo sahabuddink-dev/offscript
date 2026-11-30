@@ -241,6 +241,12 @@ class ChromaVectorIndex:
             where=self._version_filter(doc_id, doc_version),
         )
 
+    def delete_document(self, doc_id: uuid.UUID) -> None:
+        """Delete all vector embeddings for this document across all versions."""
+        self._get_collection().delete(
+            where={"doc_id": str(doc_id)},
+        )
+
     def reindex_document_version(
         self,
         chunks: Sequence[Chunk],

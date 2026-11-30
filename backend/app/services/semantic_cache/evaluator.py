@@ -107,81 +107,89 @@ def run_cache_evaluation(cache: SemanticCache | None = None) -> CacheEvaluationR
     user_id = uuid.uuid4()
     doc_id = uuid.uuid4()
 
-    # 1. Populate cache with base queries
-    for q_base, _ in PARAPHRASE_PAIRS:
-        cache.set(
-            query=q_base,
-            user_id=user_id,
-            answer=f"Verified grounded answer for: {q_base}",
-            citations=[{"document_filename": "benchmark.pdf", "doc_id": str(doc_id)}],
-            referenced_doc_ids=[doc_id],
-            verification_status="verified",
+    try:
+        # 1. Populate cache with base queries
+        for q_base, _ in PARAPHRASE_PAIRS:
+            cache.set(
+                query=q_base,
+                user_id=user_id,
+                answer=f"Verified grounded answer for: {q_base}",
+                citations=[{"document_filename": "benchmark.pdf", "doc_id": str(doc_id)}],
+                referenced_doc_ids=[doc_id],
+                verification_status="verified",
+            )
+
+        for q_base, _ in NEAR_MISS_PAIRS:
+            cache.set(
+                query=q_base,
+                user_id=user_id,
+                answer=f"Verified grounded answer for: {q_base}",
+                citations=[{"document_filename": "benchmark.pdf", "doc_id": str(doc_id)}],
+                referenced_doc_ids=[doc_id],
+                verification_status="verified",
+            )
+
+        # 2. Test Paraphrase Pairs (Expected: HIT)
+        paraphrase_hits = 0
+        cached_latencies: list[float] = []
+
+        for _, q_para in PARAPHRASE_PAIRS:
+            t0 = time.perf_counter()
+            res = cache.get(q_para, user_id=user_id, allowed_doc_ids=[doc_id])
+            elapsed = (time.perf_counter() - t0) * 1000.0
+            if res is not None:
+                paraphrase_hits += 1
+                cached_latencies.append(elapsed)
+
+        # 3. Test Near-Miss Pairs (Expected: REJECTION / MISS)
+        near_miss_rejections = 0
+        false_hits = 0
+
+        for _, q_miss in NEAR_MISS_PAIRS:
+            res = cache.get(q_miss, user_id=user_id, allowed_doc_ids=[doc_id])
+            if res is None:
+                near_miss_rejections += 1
+            else:
+                false_hits += 1
+
+        total_pairs = len(PARAPHRASE_PAIRS) + len(NEAR_MISS_PAIRS)
+        para_hit_rate = round(paraphrase_hits / len(PARAPHRASE_PAIRS), 4)
+        false_hit_rate = round(false_hits / len(NEAR_MISS_PAIRS), 4)
+
+        # Estimated live RAG latency baseline is ~1250 ms (retrieval + rerank + LLM generation)
+        mean_live_latency = 1250.0
+        mean_cached_latency = round(
+            sum(cached_latencies) / len(cached_latencies) if cached_latencies else 2.5, 2
+        )
+        latency_savings_pct = round(
+            ((mean_live_latency - mean_cached_latency) / mean_live_latency) * 100.0, 1
         )
 
-    for q_base, _ in NEAR_MISS_PAIRS:
-        cache.set(
-            query=q_base,
-            user_id=user_id,
-            answer=f"Verified grounded answer for: {q_base}",
-            citations=[{"document_filename": "benchmark.pdf", "doc_id": str(doc_id)}],
-            referenced_doc_ids=[doc_id],
-            verification_status="verified",
+        now_str = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime())
+        result = CacheEvaluationResult(
+            total_pairs=total_pairs,
+            paraphrase_pairs=len(PARAPHRASE_PAIRS),
+            near_miss_pairs=len(NEAR_MISS_PAIRS),
+            paraphrase_hits=paraphrase_hits,
+            paraphrase_hit_rate=para_hit_rate,
+            near_miss_rejections=near_miss_rejections,
+            false_hit_count=false_hits,
+            false_hit_rate=false_hit_rate,
+            mean_live_latency_ms=mean_live_latency,
+            mean_cached_latency_ms=mean_cached_latency,
+            latency_reduction_pct=latency_savings_pct,
+            timestamp=now_str,
         )
 
-    # 2. Test Paraphrase Pairs (Expected: HIT)
-    paraphrase_hits = 0
-    cached_latencies: list[float] = []
-
-    for _, q_para in PARAPHRASE_PAIRS:
-        t0 = time.perf_counter()
-        res = cache.get(q_para, user_id=user_id, allowed_doc_ids=[doc_id])
-        elapsed = (time.perf_counter() - t0) * 1000.0
-        if res is not None:
-            paraphrase_hits += 1
-            cached_latencies.append(elapsed)
-
-    # 3. Test Near-Miss Pairs (Expected: REJECTION / MISS)
-    near_miss_rejections = 0
-    false_hits = 0
-
-    for _, q_miss in NEAR_MISS_PAIRS:
-        res = cache.get(q_miss, user_id=user_id, allowed_doc_ids=[doc_id])
-        if res is None:
-            near_miss_rejections += 1
-        else:
-            false_hits += 1
-
-    total_pairs = len(PARAPHRASE_PAIRS) + len(NEAR_MISS_PAIRS)
-    para_hit_rate = round(paraphrase_hits / len(PARAPHRASE_PAIRS), 4)
-    false_hit_rate = round(false_hits / len(NEAR_MISS_PAIRS), 4)
-
-    # Estimated live RAG latency baseline is ~1250 ms (retrieval + rerank + LLM generation)
-    mean_live_latency = 1250.0
-    mean_cached_latency = round(
-        sum(cached_latencies) / len(cached_latencies) if cached_latencies else 2.5, 2
-    )
-    latency_savings_pct = round(
-        ((mean_live_latency - mean_cached_latency) / mean_live_latency) * 100.0, 1
-    )
-
-    now_str = time.strftime("%Y-%m-%d %H:%M:%S UTC", time.gmtime())
-    result = CacheEvaluationResult(
-        total_pairs=total_pairs,
-        paraphrase_pairs=len(PARAPHRASE_PAIRS),
-        near_miss_pairs=len(NEAR_MISS_PAIRS),
-        paraphrase_hits=paraphrase_hits,
-        paraphrase_hit_rate=para_hit_rate,
-        near_miss_rejections=near_miss_rejections,
-        false_hit_count=false_hits,
-        false_hit_rate=false_hit_rate,
-        mean_live_latency_ms=mean_live_latency,
-        mean_cached_latency_ms=mean_cached_latency,
-        latency_reduction_pct=latency_savings_pct,
-        timestamp=now_str,
-    )
-
-    _export_reports(result)
-    return result
+        _export_reports(result)
+        return result
+    finally:
+        # Clean up benchmark test data to avoid polluting cache / Redis
+        try:
+            cache.invalidate_user(user_id)
+            cache.invalidate_document(doc_id)
+        except Exception as e:
+            logger.warning("Failed to clean up cache evaluation entries: %s", e)
 
 
 def _export_reports(res: CacheEvaluationResult) -> None:

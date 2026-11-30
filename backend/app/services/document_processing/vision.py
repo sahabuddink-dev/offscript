@@ -13,11 +13,12 @@ def vision_enabled() -> bool:
 
 
 def describe_image(image_bytes: bytes, mime_type: str) -> str | None:
-    api_key = os.getenv("GEMINI_API_KEY")
+    raw_key = os.getenv("GEMINI_API_KEY")
+    api_key = raw_key.strip() if raw_key else None
     if not api_key:
         return None
 
-    model = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
+    model = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite").strip()
     payload = {
         "contents": [
             {

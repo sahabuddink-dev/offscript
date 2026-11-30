@@ -25,6 +25,7 @@ class FakeEmbedder:
             "what is the ceo salary?": [0.0, 1.0, 0.0, 0.0],
             "how much does the ceo make?": [0.0, 0.98, 0.19, 0.0],  # Dot product ~ 0.98
             "what is the cto salary?": [0.0, 0.85, 0.52, 0.0],
+            "unknown question?": [0.0, 0.0, 0.0, 1.0],
         }
 
     def embed_passages(self, texts):
@@ -58,10 +59,20 @@ class TestSemanticCache(unittest.TestCase):
     def setUp(self):
         self.embedder = FakeEmbedder()
         self.cache = SemanticCache(redis_client=None, embedder=self.embedder, similarity_threshold=0.90)
+        self.cache.reset_metrics()
         self.user_a_id = uuid.uuid4()
         self.user_b_id = uuid.uuid4()
         self.doc_1_id = uuid.uuid4()
         self.doc_2_id = uuid.uuid4()
+
+    def tearDown(self):
+        # Isolate tests and clean up only this test's own data from Redis / in-memory cache
+        if hasattr(self, "cache"):
+            self.cache.invalidate_user(self.user_a_id)
+            self.cache.invalidate_user(self.user_b_id)
+            self.cache.invalidate_document(self.doc_1_id)
+            self.cache.invalidate_document(self.doc_2_id)
+            self.cache.reset_metrics()
 
     def test_query_normalizer(self):
         q1 = "  What was the total revenue in Q3 2026?!!  "
@@ -221,6 +232,7 @@ class TestSemanticCache(unittest.TestCase):
         self.assertIsNone(hit)
 
     def test_cache_metrics(self):
+        self.cache.reset_metrics()
         self.cache.set(
             query="What is the CEO salary?",
             user_id=self.user_a_id,
@@ -238,6 +250,10 @@ class TestSemanticCache(unittest.TestCase):
         self.assertEqual(metrics["misses"], 1)
         self.assertEqual(metrics["hit_ratio"], 0.5)
         self.assertGreater(metrics["estimated_latency_savings_ms"], 0.0)
+
+        # Verify user-isolated total entries count
+        user_metrics = self.cache.get_metrics(user_id=self.user_a_id)
+        self.assertEqual(user_metrics["total_cached_entries"], 1)
 
 
 if __name__ == "__main__":

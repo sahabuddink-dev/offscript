@@ -102,6 +102,8 @@ def start_document_processing(
     # Pass owner_id into the pipeline so chunks are attributed correctly
     # Durable background processing via RQ with graceful fallback to BackgroundTasks
     try:
+        if os.getenv("DISABLE_RQ_WORKER", "").lower() in ("true", "1"):
+            raise RuntimeError("RQ worker disabled by environment configuration")
         from app.workers.document_worker import enqueue_processing
         enqueue_processing(document_id, owner_id=document.owner_id or current_user.id)
     except Exception as exc:

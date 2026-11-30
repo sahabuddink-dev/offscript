@@ -1,6 +1,7 @@
 import http.client
 import io
 import json
+import os
 import socket
 import sys
 import threading
@@ -18,9 +19,11 @@ sys.path.insert(0, str(PROJECT_ROOT / "backend"))
 
 import uvicorn
 
+from app.core.security import create_access_token, hash_password
 from app.database.connection import SessionLocal, engine
 from app.main import app
 from app.models import Document
+from app.models.user import User
 
 
 def _office_file(extension: str) -> bytes:
@@ -67,6 +70,9 @@ class DocumentApiTests(unittest.TestCase):
             sock.bind(("127.0.0.1", 0))
             cls.port = sock.getsockname()[1]
 
+        cls.prev_disable_rq = os.environ.get("DISABLE_RQ_WORKER")
+        os.environ["DISABLE_RQ_WORKER"] = "true"
+
         config = uvicorn.Config(
             app,
             host="127.0.0.1",
@@ -89,8 +95,38 @@ class DocumentApiTests(unittest.TestCase):
         if not cls.server.started:
             raise RuntimeError("FastAPI test server exited before startup.")
 
+        with SessionLocal() as db:
+            user = db.query(User).filter(User.email == "api_test_user@example.com").first()
+            if not user:
+                user = User(
+                    id=uuid.uuid4(),
+                    email="api_test_user@example.com",
+                    username="api_test_user",
+                    hashed_password=hash_password("TestPassword123!"),
+                    is_active=True,
+                    is_superuser=False,
+                )
+                db.add(user)
+                db.commit()
+                db.refresh(user)
+            cls.user_id = user.id
+            cls.user_email = user.email
+            cls.token = create_access_token(str(user.id), user.email)
+
     @classmethod
     def tearDownClass(cls):
+        try:
+            with SessionLocal() as db:
+                u = db.query(User).filter(User.email == "api_test_user@example.com").first()
+                if u:
+                    db.delete(u)
+                    db.commit()
+        except Exception:
+            pass
+        if cls.prev_disable_rq is not None:
+            os.environ["DISABLE_RQ_WORKER"] = cls.prev_disable_rq
+        else:
+            os.environ.pop("DISABLE_RQ_WORKER", None)
         cls.server.should_exit = True
         cls.thread.join(timeout=10)
         engine.dispose()
@@ -106,11 +142,15 @@ class DocumentApiTests(unittest.TestCase):
     def base_url(self):
         return f"http://127.0.0.1:{self.port}"
 
-    def _request(self, method, path, body=None, headers=None):
+    def _request(self, method, path, body=None, headers=None, token=...):
+        req_headers = dict(headers or {})
+        use_token = self.token if token is ... else token
+        if use_token and "Authorization" not in req_headers:
+            req_headers["Authorization"] = f"Bearer {use_token}"
         request = Request(
             f"{self.base_url}{path}",
             data=body,
-            headers=headers or {},
+            headers=req_headers,
             method=method,
         )
         try:
@@ -122,7 +162,7 @@ class DocumentApiTests(unittest.TestCase):
             finally:
                 error.close()
 
-    def _upload(self, filename, content):
+    def _upload(self, filename, content, token=...):
         boundary = f"offscript-test-{uuid.uuid4().hex}"
         body = (
             f"--{boundary}\r\n"
@@ -134,6 +174,7 @@ class DocumentApiTests(unittest.TestCase):
             "/api/documents/upload",
             body,
             {"Content-Type": f"multipart/form-data; boundary={boundary}"},
+            token=token,
         )
 
     def _wait_for_processing(self, document_id):
@@ -154,6 +195,8 @@ class DocumentApiTests(unittest.TestCase):
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=60)
         connection.putrequest("POST", "/api/documents/upload")
         connection.putheader("Content-Type", f"multipart/form-data; boundary={boundary}")
+        if self.token:
+            connection.putheader("Authorization", f"Bearer {self.token}")
         connection.putheader("Transfer-Encoding", "chunked")
         connection.endheaders()
 
@@ -357,6 +400,50 @@ class DocumentApiTests(unittest.TestCase):
         )
         self.assertEqual(detail_status, 404)
         self.assertEqual(missing_delete_status, 404)
+
+    def test_unauthenticated_requests_are_rejected_with_401(self):
+        """Requests without a JWT Bearer token are rejected with 401."""
+        status_code, _ = self._request("GET", "/api/documents/", token=None)
+        self.assertEqual(status_code, 401)
+
+        status_code, _ = self._upload("unauth.txt", b"secret content", token=None)
+        self.assertEqual(status_code, 401)
+
+    def test_unauthorized_user_cannot_access_or_delete_other_user_document(self):
+        """User B cannot view or delete documents owned by User A without permission."""
+        status_code, doc = self._upload("user_a.txt", b"User A text")
+        self.assertEqual(status_code, 201)
+        doc_id = doc["id"]
+        self.document_ids.append(doc_id)
+
+        stranger_id = uuid.uuid4()
+        stranger_email = f"stranger_{stranger_id.hex[:8]}@example.com"
+        with SessionLocal() as db:
+            stranger = User(
+                id=stranger_id,
+                email=stranger_email,
+                username=f"stranger_{stranger_id.hex[:8]}",
+                hashed_password=hash_password("pw"),
+                is_active=True,
+                is_superuser=False,
+            )
+            db.add(stranger)
+            db.commit()
+
+        try:
+            stranger_token = create_access_token(str(stranger_id), stranger_email)
+
+            get_status, _ = self._request("GET", f"/api/documents/{doc_id}", token=stranger_token)
+            self.assertEqual(get_status, 404)
+
+            del_status, _ = self._request("DELETE", f"/api/documents/{doc_id}", token=stranger_token)
+            self.assertEqual(del_status, 404)
+        finally:
+            with SessionLocal() as db:
+                s = db.get(User, stranger_id)
+                if s:
+                    db.delete(s)
+                    db.commit()
 
 
 if __name__ == "__main__":

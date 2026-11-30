@@ -371,12 +371,16 @@ class SemanticCache:
             entry_key = f"cache:entry:{entry_id}"
             user_set_key = f"cache:user:{user_id_str}:keys"
 
+            ref_doc_ids = entry.get("referenced_doc_ids", [])
+
             if client:
                 try:
                     pipe = client.pipeline()
                     pipe.delete(entry_key)
                     pipe.delete(exact_key)
                     pipe.srem(user_set_key, entry_id)
+                    for doc_id_str in ref_doc_ids:
+                        pipe.srem(f"cache:doc:{doc_id_str}:keys", entry_id)
                     pipe.execute()
                 except Exception:
                     pass
@@ -385,6 +389,9 @@ class SemanticCache:
                 self._memory_exact.pop(exact_key, None)
                 if user_id_str in self._memory_user_keys:
                     self._memory_user_keys[user_id_str].discard(entry_id)
+                for doc_id_str in ref_doc_ids:
+                    if doc_id_str in self._memory_doc_keys:
+                        self._memory_doc_keys[doc_id_str].discard(entry_id)
         else:
             if client:
                 try:
@@ -444,22 +451,46 @@ class SemanticCache:
 
         return True
 
-    def get_metrics(self) -> dict[str, Any]:
-        """Return cache performance statistics."""
+    def reset_metrics(self) -> None:
+        """Reset internal metrics counters."""
+        self.metrics = {
+            "hits": 0,
+            "exact_hits": 0,
+            "semantic_hits": 0,
+            "misses": 0,
+            "invalidations": 0,
+            "latency_savings_ms": 0.0,
+        }
+
+    def get_metrics(self, user_id: uuid.UUID | str | None = None) -> dict[str, Any]:
+        """Return cache performance statistics.
+
+        If user_id is provided, total_cached_entries reflects that user's entries.
+        """
         total_queries = self.metrics["hits"] + self.metrics["misses"]
         hit_ratio = round((self.metrics["hits"] / total_queries), 4) if total_queries > 0 else 0.0
 
         client = self._get_redis()
         total_entries = 0
-        if client:
-            try:
-                # Count entry keys
-                keys = client.keys("cache:entry:*")
-                total_entries = len(keys)
-            except Exception:
-                total_entries = len(self._memory_cache)
+        if user_id is not None:
+            user_id_str = str(user_id)
+            if client:
+                try:
+                    total_entries = client.scard(f"cache:user:{user_id_str}:keys")
+                except Exception:
+                    total_entries = len(self._memory_user_keys.get(user_id_str, set()))
+            else:
+                total_entries = len(self._memory_user_keys.get(user_id_str, set()))
         else:
-            total_entries = len(self._memory_cache)
+            if client:
+                try:
+                    # Count entry keys
+                    keys = client.keys("cache:entry:*")
+                    total_entries = len(keys)
+                except Exception:
+                    total_entries = len(self._memory_cache)
+            else:
+                total_entries = len(self._memory_cache)
 
         return {
             "total_requests": total_queries,

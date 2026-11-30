@@ -13,7 +13,7 @@ from urllib.request import Request, urlopen
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-2.0-flash")
+DEFAULT_GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
 
 SYSTEM_INSTRUCTION = """You are OffScript, an enterprise document intelligence assistant.
 Your duty is to answer questions strictly and exclusively based on the numbered source excerpts provided.
@@ -55,8 +55,9 @@ class GeminiGenerator:
         timeout_seconds: float = 30.0,
         temperature: float = 0.1,
     ) -> None:
-        self.api_key = api_key if api_key is not None else os.getenv("GEMINI_API_KEY")
-        self.model = model or DEFAULT_GEMINI_MODEL
+        raw_key = api_key if api_key is not None else os.getenv("GEMINI_API_KEY")
+        self.api_key = raw_key.strip() if raw_key else None
+        self.model = (model or os.getenv("GEMINI_MODEL") or DEFAULT_GEMINI_MODEL).strip()
         self.timeout_seconds = timeout_seconds
         self.temperature = temperature
 

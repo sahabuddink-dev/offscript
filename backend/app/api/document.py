@@ -187,6 +187,11 @@ def _remove_file(path: Path) -> None:
         logger.exception("Could not remove temporary document file %s", path.name)
 
 
+def _get_vector_index():
+    from app.services.vector_index import ChromaVectorIndex
+    return ChromaVectorIndex()
+
+
 def _require_document_access(
     document_id: uuid.UUID,
     user: User,
@@ -375,6 +380,18 @@ def delete_document(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Document metadata is invalid.",
         ) from error
+
+    # Clean up ChromaDB vectors first. If ChromaDB is unavailable,
+    # fail-closed with 503 so we do NOT report successful deletion while orphan vectors remain.
+    try:
+        vector_index = _get_vector_index()
+        vector_index.delete_document(document_id)
+    except Exception as chroma_error:
+        logger.exception("Vector index cleanup failed for document %s: %s", document_id, chroma_error)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Vector index is unavailable; document could not be completely deleted.",
+        ) from chroma_error
 
     staged_path = STORAGE_DIR / f".{document_id}.deleting"
     staged = False
