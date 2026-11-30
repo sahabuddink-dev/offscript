@@ -18,6 +18,7 @@ load_dotenv(os.path.join(os.path.dirname(__file__), "..", "..", ".env"))
 # ---------------------------------------------------------------------------
 from app.database.base import Base  # noqa: F401
 from app.models import Chunk, Document, DocumentContent, DocumentProcessing  # noqa: F401
+from app.models.chat import ChatMessage, ChatSession  # noqa: F401
 from app.models.user import DocumentShare, User  # noqa: F401
 
 # ---------------------------------------------------------------------------

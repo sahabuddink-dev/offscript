@@ -410,6 +410,12 @@ def delete_document(
                 detail="Document metadata was deleted, but file cleanup failed.",
             ) from error
 
+    try:
+        from app.services.semantic_cache import invalidate_document_cache
+        invalidate_document_cache(document_id)
+    except Exception as cache_err:
+        logger.warning("Cache invalidation failed on document %s deletion: %s", document_id, cache_err)
+
     return MessageResponse(message="Document deleted successfully.")
 
 

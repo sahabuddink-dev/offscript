@@ -1,0 +1,14 @@
+{
+  "total_pairs": 60,
+  "paraphrase_pairs": 30,
+  "near_miss_pairs": 30,
+  "paraphrase_hits": 4,
+  "paraphrase_hit_rate": 0.1333,
+  "near_miss_rejections": 30,
+  "false_hit_count": 0,
+  "false_hit_rate": 0.0,
+  "mean_live_latency_ms": 1250.0,
+  "mean_cached_latency_ms": 23.4,
+  "latency_reduction_pct": 98.1,
+  "timestamp": "2026-11-30 13:53:06 UTC"
+}
