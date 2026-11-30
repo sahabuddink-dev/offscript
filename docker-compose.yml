@@ -72,8 +72,8 @@ services:
       - STORAGE_DIR=/storage
       - SECRET_KEY=${SECRET_KEY:-change_this_to_a_secure_random_key_in_production}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
-      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.0-flash}
-      - SEMANTIC_CACHE_THRESHOLD=${SEMANTIC_CACHE_THRESHOLD:-0.88}
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-3.1-flash-lite}
+      - SEMANTIC_CACHE_THRESHOLD=${SEMANTIC_CACHE_THRESHOLD:-0.86}
     depends_on:
       postgres:
         condition: service_healthy

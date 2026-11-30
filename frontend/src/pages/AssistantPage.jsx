@@ -232,6 +232,12 @@ export default function AssistantPage() {
             if (last && last.role === "assistant") {
               last.streaming = false;
               last.latencies = doneObj.latencies;
+              if (doneObj.retrieval_query) {
+                last.retrieval_query = doneObj.retrieval_query;
+              }
+              if (doneObj.degraded_mode) {
+                last.degraded_mode = true;
+              }
             }
             return copy;
           });
@@ -413,10 +419,20 @@ export default function AssistantPage() {
                     {/* Assistant Message Content with Markdown & Inline Citations */}
                     {isAssistant ? (
                       <div>
+                        {(msg.degraded_mode || msg.verification_status === "degraded" || msg.token_usage?.degraded_mode) && (
+                          <div className="feedback feedback-error" role="alert" style={{ marginBottom: "10px" }}>
+                            <span>⚠️ Degraded Mode: LLM generation failed; showing explicit error notice rather than unverified output.</span>
+                          </div>
+                        )}
                         <MarkdownContent
                           content={msg.content}
                           onSelectCitation={(citeIdx) => handleSelectCitation(citeIdx, msg.citations)}
                         />
+                        {msg.retrieval_query && (
+                          <div style={{ marginTop: "8px", fontSize: "12px", color: "#6e7a72" }}>
+                            <strong>Retrieval query:</strong> <code>{msg.retrieval_query}</code>
+                          </div>
+                        )}
 
                         {msg.streaming && (
                           <div className="live-stream-status">
@@ -455,7 +471,7 @@ export default function AssistantPage() {
                                   title="Click to inspect source chunk evidence"
                                 >
                                   <div className="citation-top">
-                                    <span className="citation-pill-badge">[{cite.index || cIdx + 1}]</span>
+                                    <span className="citation-pill-badge">[S{cite.citation_index ?? cite.index ?? cIdx + 1}]</span>
                                     <span className="citation-filename" title={cite.document_filename}>
                                       📄 {cite.document_filename || "Document"}
                                     </span>
@@ -464,7 +480,7 @@ export default function AssistantPage() {
                                     </span>
                                   </div>
                                   <p className="citation-excerpt">
-                                    "{cite.snippet ? cite.snippet.slice(0, 110) : cite.text ? cite.text.slice(0, 110) : "…"}"
+                                    "{(cite.evidence_snippet || cite.snippet || cite.text || "…").slice(0, 140)}"
                                   </p>
                                   <div className="citation-card-footer">
                                     <span className="inspect-link">Inspect Evidence →</span>

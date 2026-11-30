@@ -253,6 +253,40 @@ class HybridRetrievalTests(unittest.TestCase):
         self.assertEqual(response[0].strategy, self.chunk_1.strategy)
         self.assertEqual(response[0].document_filename, "annual.pdf")
 
+    def test_min_rerank_score_filters_low_score_chunks(self):
+        query = "irrelevant query"
+        db = Mock()
+        db.execute.return_value.all.return_value = [
+            (self.chunk_1, "annual.pdf", "uploaded"),
+        ]
+        self.reranker.rerank.side_effect = None
+        self.reranker.rerank.return_value = RerankResponse(
+            results=[
+                RerankResult(
+                    chunk_id=self.chunk_1.id,
+                    rerank_score=0.003,
+                    doc_id=self.doc_id,
+                    doc_version=1,
+                    content_type="paragraph",
+                    text="Low score chunk",
+                    rrf_score=0.016,
+                    rrf_rank=1,
+                )
+            ],
+            model_name="mock-reranker",
+            candidates_count=1,
+            latency_ms=5.0,
+        )
+        with patch("app.services.retrieval.hybrid.search_chunks_sparse", return_value=[]):
+            response = self.retriever.retrieve(
+                db,
+                query,
+                allowed_document_ids=[self.doc_id],
+                top_k=5,
+                min_rerank_score=0.05,
+            )
+        self.assertEqual(len(response), 0)
+
     def test_final_permission_check_excludes_unauthorized_and_deleted_docs(self):
         query = "security query"
         db = Mock()

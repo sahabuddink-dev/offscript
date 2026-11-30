@@ -229,8 +229,10 @@ class TestChatAPI(unittest.TestCase):
             ),
         )
 
+        from app.services.generation.gemini import GeminiGenerator
         with patch("app.api.chat.accessible_doc_ids", return_value=[doc_id]), \
-             patch("app.api.chat._get_retriever") as mock_get_retriever:
+             patch("app.api.chat._get_retriever") as mock_get_retriever, \
+             patch("app.api.chat._get_generator", return_value=GeminiGenerator(api_key="")):
             mock_retriever = MagicMock()
             mock_retriever.retrieve.return_value = fake_retrieval
             mock_get_retriever.return_value = mock_retriever
@@ -242,7 +244,7 @@ class TestChatAPI(unittest.TestCase):
             self.assertEqual(msg_res.status_code, 200)
             data = msg_res.json()
             self.assertEqual(data["role"], "assistant")
-            self.assertIn("[1]", data["content"])
+            self.assertIn("[S1]", data["content"])
             self.assertIn("42.8", data["content"])
             self.assertEqual(len(data["citations"]), 1)
             self.assertEqual(data["citations"][0]["citation_index"], 1)
@@ -288,8 +290,10 @@ class TestChatAPI(unittest.TestCase):
             ),
         )
 
+        from app.services.generation.gemini import GeminiGenerator
         with patch("app.api.chat.accessible_doc_ids", return_value=[doc_id]), \
-             patch("app.api.chat._get_retriever") as mock_get_retriever:
+             patch("app.api.chat._get_retriever") as mock_get_retriever, \
+             patch("app.api.chat._get_generator", return_value=GeminiGenerator(api_key="")):
             mock_retriever = MagicMock()
             mock_retriever.retrieve.return_value = fake_retrieval
             mock_get_retriever.return_value = mock_retriever

@@ -1,9 +1,10 @@
 import logging
+import os
 import time
 import uuid
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from sqlalchemy import select
@@ -23,7 +24,8 @@ DEFAULT_SPARSE_LIMIT: int = 30
 DEFAULT_FUSION_TOP_K: int = 20
 DEFAULT_FINAL_TOP_K: int = 5
 DEFAULT_RRF_K: int = 60
-DEFAULT_MAX_RERANK_CANDIDATES: int = 15
+DEFAULT_MAX_RERANK_CANDIDATES: int = int(os.getenv("RERANK_MAX_CANDIDATES", "10"))
+DEFAULT_MIN_RERANK_SCORE: float = float(os.getenv("MIN_RERANK_SCORE", "0.05"))
 
 
 @dataclass(frozen=True)
@@ -138,6 +140,7 @@ class HybridRetriever:
         final_top_k: int = DEFAULT_FINAL_TOP_K,
         rrf_k: int = DEFAULT_RRF_K,
         max_rerank_candidates: int = DEFAULT_MAX_RERANK_CANDIDATES,
+        min_rerank_score: float = DEFAULT_MIN_RERANK_SCORE,
     ) -> None:
         if dense_limit < 1:
             raise ValueError("dense_limit must be positive.")
@@ -159,6 +162,7 @@ class HybridRetriever:
         self.final_top_k = final_top_k
         self.rrf_k = rrf_k
         self.max_rerank_candidates = max_rerank_candidates
+        self.min_rerank_score = min_rerank_score
 
     def retrieve(
         self,
@@ -171,6 +175,8 @@ class HybridRetriever:
         sparse_limit: int | None = None,
         fusion_top_k: int | None = None,
         max_rerank_candidates: int | None = None,
+        min_rerank_score: float | None = None,
+        dynamic_top_k: bool = True,
     ) -> HybridRetrievalResponse:
         total_start = time.perf_counter()
 
@@ -298,22 +304,91 @@ class HybridRetriever:
                 ),
             )
 
-        # 6. Cross-Encoder Reranking
+        # 6. Authoritative chunk fetch from PostgreSQL + Permission Check BEFORE reranking
+        #    so the Cross-Encoder always scores real PostgreSQL text, not empty Chroma text.
+        t_db = time.perf_counter()
+        pre_rerank_candidates = fused_candidates[:effective_max_rerank]
+        candidate_ids = [r.chunk_id for r in pre_rerank_candidates]
+
+        chunk_rows = db.execute(
+            select(Chunk, Document.filename, Document.status)
+            .join(Document, Document.id == Chunk.doc_id)
+            .where(
+                Chunk.id.in_(candidate_ids),
+                Chunk.doc_id.in_(doc_ids_list),
+                Document.status != "deleted",
+            )
+        ).all()
+        db_fetch_ms = round((time.perf_counter() - t_db) * 1000.0, 3)
+
+        chunk_map: dict[uuid.UUID, tuple[Chunk, str]] = {}
+        parent_ids: set[uuid.UUID] = set()
+        for chunk, doc_filename, doc_status in chunk_rows:
+            if chunk.doc_id in clean_doc_ids and doc_status != "deleted":
+                chunk_map[chunk.id] = (chunk, doc_filename)
+                if getattr(chunk, "parent_chunk_id", None):
+                    parent_ids.add(chunk.parent_chunk_id)
+
+        if not chunk_map:
+            total_elapsed = round((time.perf_counter() - total_start) * 1000.0, 3)
+            return HybridRetrievalResponse(
+                results=[],
+                query=clean_query,
+                total_candidates=total_candidates_found,
+                latencies=HybridStageLatencies(
+                    embed_ms=embed_ms,
+                    dense_ms=dense_ms,
+                    sparse_ms=sparse_ms,
+                    fusion_ms=fusion_ms,
+                    db_fetch_ms=db_fetch_ms,
+                    total_ms=total_elapsed,
+                ),
+            )
+
+        hydrated_candidates = [
+            replace(c, text=chunk_map[c.chunk_id][0].text)
+            for c in pre_rerank_candidates
+            if c.chunk_id in chunk_map
+        ]
+
+        # 7. Cross-Encoder Reranking on authoritative PostgreSQL text
         t_rerank = time.perf_counter()
         rerank_ms = 0.0
+        reranker_succeeded = False
         try:
             rerank_response = self.reranker.rerank(
                 clean_query,
-                fused_candidates,
+                hydrated_candidates,
                 top_n=effective_final_top_k,
                 max_candidates=effective_max_rerank,
             )
             rerank_candidates_list = list(rerank_response.results)
             rerank_ms = rerank_response.latency_ms or round((time.perf_counter() - t_rerank) * 1000.0, 3)
+            reranker_succeeded = True
         except Exception as error:
             logger.warning("Cross-encoder reranking failed, falling back to RRF candidates: %s", error)
-            rerank_candidates_list = fused_candidates[:effective_final_top_k]
+            rerank_candidates_list = hydrated_candidates[:effective_final_top_k]
             rerank_ms = round((time.perf_counter() - t_rerank) * 1000.0, 3)
+
+        effective_min_score = (
+            min_rerank_score if min_rerank_score is not None else self.min_rerank_score
+        )
+        if reranker_succeeded and effective_min_score > 0.0:
+            filtered: list[Any] = []
+            for cand in rerank_candidates_list:
+                r_score = getattr(cand, "rerank_score", None)
+                if r_score is not None and float(r_score) < effective_min_score:
+                    continue
+                if (
+                    dynamic_top_k
+                    and len(filtered) >= 2
+                    and r_score is not None
+                    and float(getattr(filtered[0], "rerank_score", 0.0) or 0.0) >= 0.25
+                    and float(r_score) < 0.08
+                ):
+                    break
+                filtered.append(cand)
+            rerank_candidates_list = filtered
 
         if not rerank_candidates_list:
             total_elapsed = round((time.perf_counter() - total_start) * 1000.0, 3)
@@ -327,33 +402,10 @@ class HybridRetriever:
                     sparse_ms=sparse_ms,
                     fusion_ms=fusion_ms,
                     rerank_ms=rerank_ms,
+                    db_fetch_ms=db_fetch_ms,
                     total_ms=total_elapsed,
                 ),
             )
-
-        # 7 & 8. Authoritative chunk fetch from PostgreSQL + Final Permission Check
-        t_db = time.perf_counter()
-        candidate_ids = [r.chunk_id for r in rerank_candidates_list]
-
-        chunk_rows = db.execute(
-            select(Chunk, Document.filename, Document.status)
-            .join(Document, Document.id == Chunk.doc_id)
-            .where(
-                Chunk.id.in_(candidate_ids),
-                Chunk.doc_id.in_(doc_ids_list),
-                Document.status != "deleted",
-            )
-        ).all()
-        db_fetch_ms = round((time.perf_counter() - t_db) * 1000.0, 3)
-
-        # Map authorized chunks by id
-        chunk_map: dict[uuid.UUID, tuple[Chunk, str]] = {}
-        parent_ids: set[uuid.UUID] = set()
-        for chunk, doc_filename, doc_status in chunk_rows:
-            if chunk.doc_id in clean_doc_ids and doc_status != "deleted":
-                chunk_map[chunk.id] = (chunk, doc_filename)
-                if getattr(chunk, "parent_chunk_id", None):
-                    parent_ids.add(chunk.parent_chunk_id)
 
         parent_text_map: dict[uuid.UUID, str] = {}
         if parent_ids:

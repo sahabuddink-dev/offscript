@@ -4,8 +4,8 @@ import React from "react";
  * Parses inline text for bold (**text**), inline code (`code`), and citations ([1], [2], [1, 2]).
  */
 function renderInlineWithCitations(text, onSelectCitation) {
-  // Regex to split on citations: [1], [2, 3], etc.
-  const citationRegex = /\[(\d+(?:\s*,\s*\d+)*)\]/g;
+  // Regex to split on source markers: [S1], [S2, S3], etc. (ignores plain [80, 75, 90])
+  const citationRegex = /\[S(\d+(?:\s*,\s*S?\d+)*)\]/g;
   const parts = [];
   let lastIndex = 0;
   let match;
@@ -18,7 +18,7 @@ function renderInlineWithCitations(text, onSelectCitation) {
       });
     }
 
-    const indices = match[1].split(",").map((s) => parseInt(s.trim(), 10));
+    const indices = match[1].split(",").map((s) => parseInt(s.trim().replace(/^S/i, ""), 10));
     parts.push({
       type: "citations",
       indices,
@@ -44,9 +44,9 @@ function renderInlineWithCitations(text, onSelectCitation) {
               type="button"
               className="citation-pill"
               onClick={() => onSelectCitation && onSelectCitation(idx)}
-              title={`View Source Evidence [${idx}]`}
+              title={`View Source Evidence [S${idx}]`}
             >
-              [{idx}]
+              [S{idx}]
             </button>
           ))}
         </span>
