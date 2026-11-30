@@ -4,16 +4,22 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.auth import router as auth_router
 from app.api.document import router as document_router
 from app.api.processing import router as processing_router
+from app.api.retrieval import router as retrieval_router
 from app.database.base import Base
 from app.database.connection import engine
-from app.models import Document
+# Import all models so SQLAlchemy registers them before create_all
+from app.models import Chunk, Document, DocumentContent, DocumentProcessing  # noqa: F401
+from app.models.user import DocumentShare, User  # noqa: F401
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Create database tables when the application starts
+    # NOTE: Alembic manages schema migrations in production.
+    # Base.metadata.create_all is kept here for development convenience
+    # (e.g. sqlite-backed unit tests and first-run local dev without Alembic).
     Base.metadata.create_all(bind=engine)
 
     yield
@@ -39,12 +45,14 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(auth_router, prefix="/api/auth", tags=["auth"])
 app.include_router(document_router, prefix="/api/documents", tags=["documents"])
 app.include_router(
     processing_router,
     prefix="/api/documents",
     tags=["document-processing"],
 )
+app.include_router(retrieval_router, prefix="/api/retrieval", tags=["retrieval"])
 
 
 @app.get("/")
@@ -58,3 +66,4 @@ def root() -> dict[str, str]:
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "healthy"}
+

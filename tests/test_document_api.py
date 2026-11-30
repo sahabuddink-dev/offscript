@@ -57,6 +57,12 @@ def _office_file(extension: str) -> bytes:
 class DocumentApiTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        try:
+            with engine.connect() as conn:
+                pass
+        except Exception as exc:
+            raise unittest.SkipTest(f"Live PostgreSQL database is not reachable on port 5433: {exc}")
+
         with socket.socket() as sock:
             sock.bind(("127.0.0.1", 0))
             cls.port = sock.getsockname()[1]

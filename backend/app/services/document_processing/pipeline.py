@@ -2,18 +2,21 @@ import logging
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 from sqlalchemy import delete
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.database.connection import SessionLocal
-from app.models import Document, DocumentContent, DocumentProcessing
+from app.models import Chunk, Document, DocumentContent, DocumentProcessing
+from app.services.chunking.chunker import persist_chunks_for_document
 from app.services.document_processing.base import ExtractedItem, ProcessingError
 from app.services.document_processing.docx import extract_docx
 from app.services.document_processing.pdf import extract_pdf
 from app.services.document_processing.pptx import extract_pptx
 from app.services.document_processing.txt import extract_txt
 from app.services.document_processing.xlsx import extract_xlsx
+from app.services.vector_index import ChromaVectorIndex
 
 
 logger = logging.getLogger(__name__)
@@ -60,7 +63,14 @@ def _set_failed(document_id: uuid.UUID, message: str) -> None:
         logger.exception("Could not save processing failure for document %s", document_id)
 
 
-def process_document(document_id: uuid.UUID) -> None:
+def process_document(
+    document_id: uuid.UUID,
+    vector_index: ChromaVectorIndex | Any | None = None,
+    *,
+    doc_version: int = 1,
+    owner_id: uuid.UUID | None = None,
+    force: bool = False,
+) -> None:
     try:
         with SessionLocal() as db:
             job = db.get(DocumentProcessing, document_id)
@@ -68,7 +78,7 @@ def process_document(document_id: uuid.UUID) -> None:
             if job is None or document is None:
                 logger.error("Queued processing references missing document %s", document_id)
                 return
-            if job.status != "queued":
+            if job.status != "queued" and not force:
                 logger.warning(
                     "Skipping processing for document %s with status %s",
                     document_id,
@@ -82,6 +92,8 @@ def process_document(document_id: uuid.UUID) -> None:
             file_path = _original_file_path(document)
             file_type = document.file_type
             filename = document.filename
+            resolved_owner_id = owner_id if owner_id is not None else getattr(document, "owner_id", None)
+            resolved_version = doc_version if doc_version != 1 else getattr(document, "version", 1) or 1
 
         extracted_items = _extract(file_path, file_type)
         completed_at = datetime.now(timezone.utc)
@@ -113,16 +125,52 @@ def process_document(document_id: uuid.UUID) -> None:
                         },
                     )
                 )
+            db.flush()
+
+            chunks = persist_chunks_for_document(
+                db,
+                document_id,
+                doc_version=resolved_version,
+                owner_id=resolved_owner_id,
+                strategy_name="structure_aware",
+            )
+
+            index = vector_index if vector_index is not None else ChromaVectorIndex()
+            index.reindex_document_version(
+                chunks,
+                doc_id=document_id,
+                doc_version=resolved_version,
+            )
+
             job.status = "completed"
             job.error_message = None
             job.completed_at = completed_at
-            db.commit()
+            # Atomicity note: PostgreSQL and ChromaDB do NOT share a single
+            # transaction. If db.commit() fails here, we attempt a best-effort
+            # rollback of the ChromaDB index to avoid orphaned vectors.
+            try:
+                db.commit()
+            except (SQLAlchemyError, Exception) as commit_exc:
+                logger.exception(
+                    "db.commit() failed after ChromaDB indexing for document %s — "
+                    "attempting best-effort Chroma cleanup",
+                    document_id,
+                )
+                try:
+                    index.delete_document_version(document_id, resolved_version)
+                except Exception:
+                    logger.exception(
+                        "Could not clean up orphaned vectors for document %s v%s",
+                        document_id,
+                        resolved_version,
+                    )
+                raise commit_exc
     except ProcessingError as error:
         logger.warning("Processing failed for document %s: %s", document_id, error)
         _set_failed(document_id, str(error))
     except (OSError, SQLAlchemyError):
         logger.exception("Processing failed for document %s", document_id)
         _set_failed(document_id, "Document processing failed due to a storage or database error.")
-    except Exception:
+    except Exception as error:
         logger.exception("Unexpected processing failure for document %s", document_id)
-        _set_failed(document_id, "Document processing failed unexpectedly.")
+        _set_failed(document_id, str(error).strip() or "Document processing failed unexpectedly.")

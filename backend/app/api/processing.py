@@ -7,8 +7,10 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.core.deps import get_current_user
 from app.database.connection import get_db
 from app.models import Document, DocumentContent, DocumentProcessing
+from app.models.user import User
 from app.schemas.processing import (
     ExtractedContentListRead,
     ExtractedContentRead,
@@ -16,10 +18,20 @@ from app.schemas.processing import (
     ProcessingStatusRead,
 )
 from app.services.document_processing.pipeline import process_document
-
+from app.services.permissions import accessible_doc_ids
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+
+def _require_access(document_id: uuid.UUID, user: User, db: Session) -> Document:
+    document = db.get(Document, document_id)
+    if document is None or document.status == "deleted":
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.")
+    allowed = set(accessible_doc_ids(db, user.id))
+    if document_id not in allowed:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.")
+    return document
 
 
 @router.post(
@@ -31,6 +43,7 @@ def start_document_processing(
     document_id: uuid.UUID,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ) -> ProcessingStartRead:
     document = db.scalar(
         select(Document)
@@ -41,6 +54,16 @@ def start_document_processing(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Document not found.",
+        )
+    allowed = set(accessible_doc_ids(db, current_user.id))
+    if document_id not in allowed:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.")
+
+    # Only the owner may trigger (re-)processing
+    if document.owner_id != current_user.id and not current_user.is_superuser:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only the document owner may trigger processing.",
         )
 
     job = db.get(DocumentProcessing, document_id)
@@ -76,7 +99,23 @@ def start_document_processing(
             detail="Could not start document processing.",
         ) from error
 
-    background_tasks.add_task(process_document, document_id)
+    # Pass owner_id into the pipeline so chunks are attributed correctly
+    # Durable background processing via RQ with graceful fallback to BackgroundTasks
+    try:
+        from app.workers.document_worker import enqueue_processing
+        enqueue_processing(document_id, owner_id=document.owner_id or current_user.id)
+    except Exception as exc:
+        logger.warning(
+            "Redis/RQ enqueue failed (%s); falling back to FastAPI BackgroundTasks for document %s",
+            exc,
+            document_id,
+        )
+        background_tasks.add_task(
+            process_document,
+            document_id,
+            None,
+            owner_id=document.owner_id or current_user.id,
+        )
     return ProcessingStartRead(
         document_id=document_id,
         status="queued",
@@ -91,12 +130,9 @@ def start_document_processing(
 def get_processing_status(
     document_id: uuid.UUID,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ) -> ProcessingStatusRead:
-    if db.get(Document, document_id) is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Document not found.",
-        )
+    _require_access(document_id, current_user, db)
     job = db.get(DocumentProcessing, document_id)
     if job is None:
         return ProcessingStatusRead(document_id=document_id, status="not_started")
@@ -117,12 +153,9 @@ def get_processing_status(
 def get_extracted_content(
     document_id: uuid.UUID,
     db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ) -> ExtractedContentListRead:
-    if db.get(Document, document_id) is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Document not found.",
-        )
+    _require_access(document_id, current_user, db)
     job = db.get(DocumentProcessing, document_id)
     items = db.scalars(
         select(DocumentContent)
