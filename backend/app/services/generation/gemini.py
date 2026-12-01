@@ -49,6 +49,101 @@ class GenerationResponse:
     error_message: str | None = None
 
 
+_FOLLOWUP_PRONOUN_OR_ELLIPSIS_RE = re.compile(
+    r"\b(?:it|its|it's|they|them|their|theirs|this|that|these|those|such|same|former|latter|above|previous)\b",
+    re.IGNORECASE,
+)
+_FOLLOWUP_PHRASE_RE = re.compile(
+    r"^(?:and\b|also\b|what about\b|how about\b|why\b|how\b|give\b|explain\b|elaborate\b|summarize\b|make it\b|in short\b|short\b|more\b|example\??$|examples\??$)",
+    re.IGNORECASE,
+)
+_FOLLOWUP_STYLE_RE = re.compile(
+    r"\b(?:in short|short structured|briefly|more detail|elaborate|simplify|summarize that|its example|another example)\b",
+    re.IGNORECASE,
+)
+_REWRITE_STOPWORDS = {
+    "what", "which", "who", "whom", "whose", "when", "where", "why", "how",
+    "is", "are", "was", "were", "be", "been", "being", "do", "does", "did",
+    "can", "could", "will", "would", "shall", "should", "may", "might",
+    "a", "an", "the", "of", "for", "in", "on", "to", "from", "with", "by",
+    "and", "or", "it", "its", "this", "that", "these", "those", "they", "them",
+    "give", "tell", "me", "explain", "describe", "show", "about",
+}
+
+
+def is_followup_query(
+    query: str,
+    conversation_history: list[dict[str, str]] | None,
+) -> bool:
+    """Return True ONLY when query is an ambiguous follow-up needing history resolution."""
+    clean_q = (query or "").strip()
+    if not clean_q or not conversation_history:
+        return False
+    has_prior_turns = any((m.get("content") or "").strip() for m in conversation_history)
+    if not has_prior_turns:
+        return False
+
+    if _FOLLOWUP_PRONOUN_OR_ELLIPSIS_RE.search(clean_q):
+        return True
+    if _FOLLOWUP_STYLE_RE.search(clean_q):
+        return True
+
+    words = re.findall(r"[A-Za-z0-9_]+", clean_q)
+    # Very short elliptical prompt (<=3 words) without an uppercase acronym/entity (e.g. "Why?", "Explain steps")
+    if len(words) <= 3:
+        has_acronym_or_proper = any(w.isupper() and len(w) >= 2 for w in words)
+        if not has_acronym_or_proper:
+            return True
+
+    # Short <= 5-word utterance starting with a follow-up verb/conjunction and lacking a domain acronym
+    if len(words) <= 5 and _FOLLOWUP_PHRASE_RE.search(clean_q):
+        has_acronym = any(w.isupper() and len(w) >= 2 for w in words)
+        if not has_acronym:
+            return True
+
+    return False
+
+
+def _detect_answer_intent_instruction(query: str) -> str:
+    """Return specific completeness guidance based on user question intent."""
+    q_low = (query or "").lower()
+    hints: list[str] = []
+    if re.search(r"\b(?:examples?|e\.g\.|illustrat\w*|sample)\b", q_low):
+        hints.append(
+            "Answer Intent (Example): You MUST include the concrete example(s), data values, "
+            "or scenarios from the sources/section context, not just the high-level definition."
+        )
+    if re.search(r"\b(?:differ\w*|difference|compare|comparison|vs\.?|versus|contrast)\b", q_low):
+        hints.append(
+            "Answer Intent (Comparison): Explicitly contrast both subjects across all "
+            "distinguishing dimensions present in the sources."
+        )
+    if re.search(r"\b(?:steps?|how does|how to|working|work|process|procedure|mechanism)\b", q_low):
+        hints.append(
+            "Answer Intent (Steps/Working): Present every step or stage in clear sequential order."
+        )
+    if re.search(r"\b(?:list|characteristics|types|benefits|advantages|limitations|challenges|components|features|models|layers)\b", q_low):
+        hints.append(
+            "Answer Intent (List): Enumerate ALL distinct items supported by the sources without omitting items."
+        )
+    if re.search(r"\b(?:why|reason|purpose)\b", q_low):
+        hints.append(
+            "Answer Intent (Why/Reason): State all underlying causes or motivations given in the sources."
+        )
+    return "\n".join(hints)
+
+
+def _preserves_original_keywords(original: str, rewritten: str) -> bool:
+    """Ensure rewritten query did not swap original content words for synonyms."""
+    orig_tokens = [
+        t.lower()
+        for t in re.findall(r"[A-Za-z0-9_]+", original)
+        if t.lower() not in _REWRITE_STOPWORDS and len(t) >= 3
+    ]
+    rew_low = rewritten.lower()
+    return all(tok in rew_low for tok in orig_tokens)
+
+
 class GeminiGenerator:
     """Enterprise document generation service backed by Google Gemini API."""
 
@@ -94,10 +189,13 @@ class GeminiGenerator:
                 text = (src.get("parent_text") or src.get("text") or "").strip()
                 prompt_parts.append(f"[S{idx}] Source: {doc_name} ({loc})\n{text}\n")
 
+        intent_guidance = _detect_answer_intent_instruction(query)
         prompt_parts.append("=" * 40)
+        intent_block = f"\n{intent_guidance}\n" if intent_guidance else "\n"
         prompt_parts.append(
-            f"QUESTION: {query}\n\n"
-            "INSTRUCTIONS: Answer the question using ONLY the numbered sources above. "
+            f"QUESTION: {query}\n"
+            f"{intent_block}"
+            "INSTRUCTIONS: Answer the question cleanly and completely using ONLY the numbered sources above. "
             "Cite every fact with [S1], [S2], etc. If evidence is lacking, state that the documents do not provide this information."
         )
         return "\n".join(prompt_parts)
@@ -126,12 +224,12 @@ class GeminiGenerator:
         query: str,
         conversation_history: list[dict[str, str]] | None = None,
     ) -> str:
-        """Rewrite a follow-up question into a standalone search query using the last 3 messages."""
+        """Rewrite ONLY ambiguous follow-ups, preserving all original keywords verbatim."""
         clean_q = (query or "").strip()
-        if not clean_q or not conversation_history or not self.api_key:
+        if not clean_q or not self.api_key or not is_followup_query(clean_q, conversation_history):
             return clean_q
 
-        recent = conversation_history[-3:]
+        recent = (conversation_history or [])[-3:]
         history_lines = [
             f"{'User' if m.get('role') == 'user' else 'Assistant'}: {(m.get('content') or '')[:300]}"
             for m in recent
@@ -141,12 +239,13 @@ class GeminiGenerator:
             return clean_q
 
         prompt = (
-            "Rewrite the follow-up user message into a concise, standalone search query "
-            "for retrieving relevant document chunks. Incorporate only the topic/entities "
-            "from the recent conversation. Output ONLY the rewritten search query text, nothing else.\n\n"
+            "Rewrite this follow-up message ONLY to resolve ambiguous references (such as 'it', 'that', 'this', 'they') "
+            "using the recent chat history. Only resolve references using chat history; keep the user's own words. "
+            "NEVER replace terms with synonyms and NEVER add new descriptive words. "
+            "Output ONLY the resolved query text, nothing else.\n\n"
             "Recent conversation:\n"
             + "\n".join(history_lines)
-            + f"\n\nFollow-up message: {clean_q}\nStandalone search query:"
+            + f"\n\nFollow-up message: {clean_q}\nResolved search query:"
         )
         url = (
             f"https://generativelanguage.googleapis.com/v1beta/models/"
@@ -170,11 +269,67 @@ class GeminiGenerator:
                 data = json.loads(resp.read().decode("utf-8"))
             rewritten = data["candidates"][0]["content"]["parts"][0]["text"].strip()
             rewritten = " ".join(rewritten.strip('"\'').split())
-            if rewritten and len(rewritten) <= 300:
+            if (
+                rewritten
+                and len(rewritten) <= 300
+                and _preserves_original_keywords(clean_q, rewritten)
+            ):
                 return rewritten
         except Exception as err:
             logger.debug("Query rewrite fallback to original (%s)", err)
         return clean_q
+
+    def judge_answer_completeness(
+        self,
+        query: str,
+        reference_answer: str,
+        predicted_answer: str,
+    ) -> float | None:
+        """Score answer completeness (0.0 to 1.0) against key requirements using Gemini as judge."""
+        if not self.api_key or not (predicted_answer or "").strip():
+            return None
+        prompt = (
+            "Rate how completely the candidate answer covers the information requested by the question "
+            "and present in the reference answer on a scale from 0.0 to 1.0 "
+            "(1.0 = covers all requested aspects/examples/steps/items/reasons accurately; "
+            "0.5 = covers half or definition without requested example/steps; "
+            "0.0 = missing/wrong/refused). "
+            'Return ONLY valid JSON: {"completeness": <float between 0.0 and 1.0>}.\n\n'
+            f"Question: {query}\n"
+            f"Reference answer: {reference_answer}\n"
+            f"Candidate answer: {predicted_answer}\n"
+        )
+        url = (
+            f"https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{self.model}:generateContent"
+        )
+        payload = {
+            "contents": [{"parts": [{"text": prompt}]}],
+            "generationConfig": {"temperature": 0.0, "maxOutputTokens": 64},
+        }
+        for attempt in range(min(2, self.max_retries) + 1):
+            req = Request(
+                url,
+                data=json.dumps(payload).encode("utf-8"),
+                headers={
+                    "Content-Type": "application/json",
+                    "x-goog-api-key": self.api_key,
+                },
+                method="POST",
+            )
+            try:
+                with urlopen(req, timeout=15.0) as resp:
+                    data = json.loads(resp.read().decode("utf-8"))
+                raw = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+                m = re.search(r"([01](?:\.\d+)?)", raw)
+                if m:
+                    return round(max(0.0, min(1.0, float(m.group(1)))), 4)
+            except Exception:
+                if attempt < min(2, self.max_retries):
+                    time.sleep(0.5 * (attempt + 1))
+                    continue
+                return None
+        return None
 
     def _local_fallback_generation(
         self,

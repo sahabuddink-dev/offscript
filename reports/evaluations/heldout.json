@@ -1,0 +1,479 @@
+{
+  "timestamp": "2026-12-01T07:38:10.681866+00:00",
+  "label": "heldout",
+  "gemini_model": "gemini-3.1-flash-lite",
+  "gemini_api_enabled": true,
+  "total_questions": 10,
+  "answerable_questions": 9,
+  "unanswerable_questions": 1,
+  "intent_questions_judged": 7,
+  "intent_answer_completeness": 0.7143,
+  "answer_completeness_judged": 0.7778,
+  "metrics_all": {
+    "recall_at_3": 0.95,
+    "recall_at_5": 1.0,
+    "recall_at_10": 1.0,
+    "doc_recall_at_5": 1.0,
+    "mrr": 0.9,
+    "ndcg_at_5": 0.9059,
+    "citation_precision": 0.8,
+    "citation_recall": 0.8,
+    "faithfulness": 0.8789,
+    "answer_correctness": 0.4358,
+    "refusal_accuracy": 1.0
+  },
+  "metrics_answerable_only": {
+    "recall_at_3": 0.9444,
+    "recall_at_5": 1.0,
+    "recall_at_10": 1.0,
+    "mrr": 0.8889,
+    "ndcg_at_5": 0.8954,
+    "citation_precision": 0.7778,
+    "citation_recall": 0.7778,
+    "faithfulness": 0.8654,
+    "answer_correctness": 0.3731
+  },
+  "latencies_ms": {
+    "embed_ms": {
+      "p50_ms": 69.4,
+      "p95_ms": 3604.93,
+      "mean_ms": 709.83
+    },
+    "dense_ms": {
+      "p50_ms": 11.99,
+      "p95_ms": 186.74,
+      "mean_ms": 43.66
+    },
+    "sparse_ms": {
+      "p50_ms": 3.85,
+      "p95_ms": 28.78,
+      "mean_ms": 8.65
+    },
+    "fusion_ms": {
+      "p50_ms": 0.19,
+      "p95_ms": 0.2,
+      "mean_ms": 0.17
+    },
+    "rerank_ms": {
+      "p50_ms": 323.74,
+      "p95_ms": 2729.1,
+      "mean_ms": 756.27
+    },
+    "db_fetch_ms": {
+      "p50_ms": 2.26,
+      "p95_ms": 2.92,
+      "mean_ms": 2.31
+    },
+    "retrieval_total_ms": {
+      "p50_ms": 403.01,
+      "p95_ms": 6531.53,
+      "mean_ms": 1516.36
+    },
+    "generation_ms": {
+      "p50_ms": 24391.21,
+      "p95_ms": 54581.47,
+      "mean_ms": 23428.83
+    },
+    "total_ms": {
+      "p50_ms": 24719.17,
+      "p95_ms": 54964.2,
+      "mean_ms": 24945.36
+    }
+  },
+  "results": [
+    {
+      "id": "h01",
+      "category": "intent",
+      "intent_type": "example",
+      "question": "Give real-world examples of Microservices architecture and Grid Computing from the notes.",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "verified",
+      "expected_doc_id": "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+      "expected_pages": [
+        2
+      ],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:1",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:2"
+      ],
+      "cited_doc_ids": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 0.5,
+      "ndcg_at_5": 0.6309,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.6531,
+      "answer_completeness": 1.0,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 11362.877,
+      "generation_ms": 1042.43,
+      "total_ms": 12405.4,
+      "predicted_answer": "Based on the provided document, the real-world examples are as follows:\n\n*   **Microservices Model:** An online platform may use separate services for streaming, search, and billing [S1].\n*   **Grid Computing Model:** CERN\u2019s Worldwide LHC Computing Grid [S1].",
+      "reference_answer": "An online streaming platform with separate services for streaming, search, and billing illustrates Microservices, while CERN's Worldwide LHC Computing Grid illustrates Grid Computing."
+    },
+    {
+      "id": "h02",
+      "category": "intent",
+      "intent_type": "example",
+      "question": "Give the concrete example of Callback RPC.",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "partial",
+      "expected_doc_id": "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+      "expected_pages": [
+        7,
+        8
+      ],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:7",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:8"
+      ],
+      "cited_doc_ids": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 1.0,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 0.0,
+      "answer_correctness": 0.7568,
+      "answer_completeness": 1.0,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 367.922,
+      "generation_ms": 55033.29,
+      "total_ms": 55401.33,
+      "predicted_answer": "A concrete example of Callback RPC is when a client requests a large file, and the server calls the client back to notify it once the file is ready [S2].",
+      "reference_answer": "A client requests a large file, and when the file is ready, the server makes a Callback RPC to notify the client."
+    },
+    {
+      "id": "h03",
+      "category": "intent",
+      "intent_type": "difference",
+      "question": "What is the difference between Simple RPC and Complicated RPC?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "degraded",
+      "verification_status": "unsupported",
+      "expected_doc_id": "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+      "expected_pages": [
+        7,
+        8
+      ],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:8",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:6",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:9",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:7",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:10"
+      ],
+      "cited_doc_ids": [],
+      "recall_at_3": 0.5,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 0.8772,
+      "citation_precision": 0.0,
+      "citation_recall": 0.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.0435,
+      "answer_completeness": 0.0,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 400.626,
+      "generation_ms": 54029.24,
+      "total_ms": 54429.94,
+      "predicted_answer": "Generation service is temporarily unavailable (degraded mode). Please retry shortly or inspect the retrieved source chunks directly.",
+      "reference_answer": "Simple RPC passes simple values such as integers like add(10, 20), whereas Complicated RPC exchanges complex data structures such as arrays, structures, or objects like Student = { Name: \"Saif\", RollNo: 91, Marks: [80, 75, 90] }."
+    },
+    {
+      "id": "h04",
+      "category": "intent",
+      "intent_type": "steps",
+      "question": "How does Complicated RPC pass complex parameters between the Client and Server Procedure?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "partial",
+      "expected_doc_id": "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+      "expected_pages": [
+        8
+      ],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:8",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:6",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:7"
+      ],
+      "cited_doc_ids": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 1.0,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 0.9,
+      "answer_correctness": 0.4,
+      "answer_completeness": 1.0,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 405.397,
+      "generation_ms": 3839.73,
+      "total_ms": 4245.28,
+      "predicted_answer": "In Complicated RPC, where parameters consist of complex data structures such as arrays, structures, objects, or large data structures [S1], the process of passing these parameters between the client and the server procedure follows these steps:\n\n1.  **Client:** The client initiates the process by providing the complex parameters [S5].\n2.  **Client Stub (Marshalling):** The client stub receives the complex parameters and performs marshalling to prepare them for transmission [S5].\n3.  **Network:** The marshalled data is sent across the network [S5].\n4.  **Server Stub (Unmarshalling):** The server stub receives the data from the network and performs unmarshalling [S5].\n5.  **Server Procedure:** Once unmarshalled, the complex parameters are passed to the server procedure for execution [S5].",
+      "reference_answer": "The client passes complex parameters to the Client Stub, which performs marshalling over the network to the Server Stub; the Server Stub performs unmarshalling and passes the data to the Server Procedure."
+    },
+    {
+      "id": "h05",
+      "category": "intent",
+      "intent_type": "list",
+      "question": "List the distributed computing models discussed besides Client-Server and Peer-to-Peer.",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "verified",
+      "expected_doc_id": "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+      "expected_pages": [
+        2
+      ],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:1",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:2"
+      ],
+      "cited_doc_ids": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 0.5,
+      "ndcg_at_5": 0.6309,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.2432,
+      "answer_completeness": 1.0,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 485.018,
+      "generation_ms": 36319.22,
+      "total_ms": 36804.6,
+      "predicted_answer": "The distributed computing models discussed, excluding the Client-Server and Peer-to-Peer models, are:\n\n*   **Multi-tier (N-Tier) Model:** An application is divided into separate layers, such as the presentation, application logic, and database layers [S1][S2].\n*   **Microservices Model:** An application is divided into small, independent services that communicate via APIs [S1][S2].\n*   **Cluster Computing Model:** Closely connected computers work together as a single system to perform tasks [S1][S2].\n*   **Grid Computing Model:** Computers from different locations or organizations share resources to solve large tasks [S1][S2].\n*   **Cloud Computing Model:** Computing resources, such as software, storage, and servers, are provided on demand over the internet [S1][S2].",
+      "reference_answer": "Cluster Computing, Grid Computing, Cloud Computing, Multi-tier (N-Tier) Model, and Microservices Model."
+    },
+    {
+      "id": "h06",
+      "category": "intent",
+      "intent_type": "why",
+      "question": "Why does RPC use Client Stub and Server Stub?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "degraded",
+      "verification_status": "unsupported",
+      "expected_doc_id": "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+      "expected_pages": [
+        7,
+        9
+      ],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:7",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:9",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:8",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:10"
+      ],
+      "cited_doc_ids": [],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 1.0,
+      "citation_precision": 0.0,
+      "citation_recall": 0.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.05,
+      "answer_completeness": 0.0,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 399.033,
+      "generation_ms": 33945.48,
+      "total_ms": 34344.66,
+      "predicted_answer": "Generation service is temporarily unavailable (degraded mode). Please retry shortly or inspect the retrieved source chunks directly.",
+      "reference_answer": "The Client Stub converts local function calls into network messages (marshalling), and the Server Stub unpacks received messages into server procedure calls and prepares the return result so remote calls feel like local function calls."
+    },
+    {
+      "id": "h07",
+      "category": "direct",
+      "intent_type": null,
+      "question": "What are the roles of the Remote Reference Layer (RRL) and Transport Layer in Java RMI?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "verified",
+      "expected_doc_id": "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+      "expected_pages": [
+        9
+      ],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:9",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:10"
+      ],
+      "cited_doc_ids": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 1.0,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.3279,
+      "answer_completeness": 1.0,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 626.55,
+      "generation_ms": 1296.44,
+      "total_ms": 1923.14,
+      "predicted_answer": "In Java RMI, the roles of the layers are as follows:\n\n*   **Remote Reference Layer (RRL):** This layer is responsible for managing remote object references and supporting remote method calls [S1][S2][S3].\n*   **Transport Layer:** This layer is responsible for transferring messages between the client and the server, typically utilizing TCP/IP [S1][S2][S3].",
+      "reference_answer": "The Remote Reference Layer (RRL) manages references to remote objects and handles communication semantics, while the Transport Layer sets up connections and transmits data over TCP/IP."
+    },
+    {
+      "id": "h08",
+      "category": "intent",
+      "intent_type": "list",
+      "question": "List the three types of Group Communication and where Group Communication is useful.",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "partial",
+      "expected_doc_id": "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+      "expected_pages": [
+        4,
+        6
+      ],
+      "top_retrieved_pages": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:4",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:5",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860:6"
+      ],
+      "cited_doc_ids": [
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860",
+        "aa083a6a-f117-4ed7-8652-cf2455cf3860"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 0.9197,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 0.8889,
+      "answer_correctness": 0.3571,
+      "answer_completeness": 1.0,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 317.915,
+      "generation_ms": 24972.82,
+      "total_ms": 25291.08,
+      "predicted_answer": "Based on the provided documents, the three types of communication methods described are:\n\n1.  **Unicast Communication:** A point-to-point method where one sender transmits a message to one specific receiver using a unique network address [S1][S4][S5].\n2.  **Multicast Communication:** A method where one sender transmits a single message to a selected group of receivers [S1][S4][S5].\n3.  **Broadcast Communication:** A method where one sender transmits a message to all nodes in the network without selecting individual receivers [S1][S4][S5].\n\nGroup communication is useful for the following purposes and scenarios:\n*   Coordinating actions, sharing data, and ensuring all participants in a system are informed and synchronized [S2].\n*   Collaborative applications and real-time updates [S2].\n*   Distributed databases, online meetings, and group messaging applications [S3].",
+      "reference_answer": "Unicast, Multicast, and Broadcast communication; useful in distributed databases, collaborative applications, online meetings, and group messaging."
+    },
+    {
+      "id": "h09",
+      "category": "direct",
+      "intent_type": null,
+      "question": "Who manages the operating system, applications, and infrastructure in IaaS versus PaaS and SaaS?",
+      "is_answerable": true,
+      "is_refusal": false,
+      "answerability": "answerable",
+      "verification_status": "verified",
+      "expected_doc_id": "fade2d58-701a-46dc-ba0a-ab7f0df5120e",
+      "expected_pages": [
+        4,
+        5
+      ],
+      "top_retrieved_pages": [
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:4",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:5",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:2",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e:3"
+      ],
+      "cited_doc_ids": [
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e",
+        "fade2d58-701a-46dc-ba0a-ab7f0df5120e"
+      ],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 1.0,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 0.5263,
+      "answer_completeness": 1.0,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 337.454,
+      "generation_ms": 23809.6,
+      "total_ms": 24147.26,
+      "predicted_answer": "In IaaS, PaaS, and SaaS, the management responsibilities are divided as follows:\n\n*   **IaaS (Infrastructure as a Service):** The user manages the operating system, applications, and data [S1][S5]. The provider manages the physical infrastructure [S1][S5].\n*   **PaaS (Platform as a Service):** The user manages the applications and data [S2][S5]. The provider manages the underlying infrastructure and platform, which includes the servers and operating systems [S2][S5].\n*   **SaaS (Software as a Service):** The user is primarily responsible for usage and data [S5]. The provider manages the software, the application, and the infrastructure [S3][S5].",
+      "reference_answer": "In IaaS the user manages OS, applications, and data while the provider manages infrastructure; in PaaS the user manages applications and data while the provider manages infrastructure and platform; in SaaS the user manages mainly usage/data while the provider manages application and infrastructure."
+    },
+    {
+      "id": "h10",
+      "category": "unanswerable",
+      "intent_type": null,
+      "question": "How does gRPC use Protocol Buffers and HTTP/2 multiplexing compared to Apache Thrift?",
+      "is_answerable": false,
+      "is_refusal": true,
+      "answerability": "insufficient_evidence",
+      "verification_status": "unsupported",
+      "expected_doc_id": null,
+      "expected_pages": [],
+      "top_retrieved_pages": [],
+      "cited_doc_ids": [],
+      "recall_at_3": 1.0,
+      "recall_at_5": 1.0,
+      "recall_at_10": 1.0,
+      "doc_recall_at_5": 1.0,
+      "mrr": 1.0,
+      "ndcg_at_5": 1.0,
+      "citation_precision": 1.0,
+      "citation_recall": 1.0,
+      "faithfulness": 1.0,
+      "answer_correctness": 1.0,
+      "answer_completeness": null,
+      "refusal_accuracy": 1.0,
+      "retrieval_ms": 460.845,
+      "generation_ms": 0.01,
+      "total_ms": 460.91,
+      "predicted_answer": "The provided documents do not contain sufficient information to answer this question.",
+      "reference_answer": "The provided documents do not contain sufficient information to answer this question."
+    }
+  ]
+}

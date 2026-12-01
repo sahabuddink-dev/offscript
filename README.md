@@ -245,7 +245,7 @@ PYTHONPATH=backend .venv/bin/python -m unittest discover -s tests -p "test_*.py"
 PYTHONPATH=backend .venv/bin/python -m unittest discover -s tests/semantic_cache -p "test_*.py" -v
 
 # Re-chunk existing processed documents using hierarchical_v2 without re-uploading
-PYTHONPATH=backend .venv/bin/python -m app.cli.rechunk --all
+PYTHONPATH=backend .venv/bin/python -m app.cli.rechunk
 
 # Run golden evaluation benchmark (44 questions) and 3-way chunking ablation
 PYTHONPATH=backend .venv/bin/python -m app.services.evaluation.golden_eval --output-prefix after

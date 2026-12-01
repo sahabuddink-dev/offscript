@@ -235,6 +235,12 @@ export default function AssistantPage() {
               if (doneObj.retrieval_query) {
                 last.retrieval_query = doneObj.retrieval_query;
               }
+              if (doneObj.original_query !== undefined) {
+                last.original_query = doneObj.original_query;
+              }
+              if (doneObj.rewritten_query !== undefined) {
+                last.rewritten_query = doneObj.rewritten_query;
+              }
               if (doneObj.degraded_mode) {
                 last.degraded_mode = true;
               }
@@ -428,11 +434,20 @@ export default function AssistantPage() {
                           content={msg.content}
                           onSelectCitation={(citeIdx) => handleSelectCitation(citeIdx, msg.citations)}
                         />
-                        {msg.retrieval_query && (
-                          <div style={{ marginTop: "8px", fontSize: "12px", color: "#6e7a72" }}>
-                            <strong>Retrieval query:</strong> <code>{msg.retrieval_query}</code>
-                          </div>
-                        )}
+                        {(msg.retrieval_query || msg.original_query || msg.token_usage?.original_query) && (() => {
+                          const origQ = msg.original_query || msg.token_usage?.original_query || msg.retrieval_query;
+                          const rewQ = msg.rewritten_query ?? msg.token_usage?.rewritten_query ?? (msg.retrieval_query && msg.retrieval_query !== origQ ? msg.retrieval_query : null);
+                          return (
+                            <div className="query-debug-line" style={{ marginTop: "8px", fontSize: "12px", color: "#6e7a72" }}>
+                              <span><strong>Original query:</strong> <code>{origQ}</code></span>
+                              {" • "}
+                              <span>
+                                <strong>Rewritten query:</strong>{" "}
+                                <code>{rewQ || "(unchanged)"}</code>
+                              </span>
+                            </div>
+                          );
+                        })()}
 
                         {msg.streaming && (
                           <div className="live-stream-status">

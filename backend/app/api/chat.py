@@ -187,13 +187,16 @@ def post_message(
         db.refresh(assistant_msg)
         return ChatMessageRead.model_validate(assistant_msg)
 
-    # 3. Conversation-aware query rewriting & retrieval
+    # 3. Conversation-aware query rewriting & multi-query retrieval
     generator = _get_generator()
     history = [
         {"role": m.role, "content": m.content}
         for m in session.messages[-6:]
     ]
-    retrieval_query = generator.rewrite_query(body.content.strip(), history)
+    original_query = body.content.strip()
+    rewritten_query = generator.rewrite_query(original_query, history)
+    did_rewrite = rewritten_query.lower() != original_query.lower()
+    retrieval_query = rewritten_query
 
     retriever = _get_retriever()
     retrieved_chunks_json: list[dict[str, Any]] = []
@@ -203,7 +206,8 @@ def post_message(
         try:
             retrieval_res: HybridRetrievalResponse = retriever.retrieve(
                 db,
-                retrieval_query,
+                original_query,
+                extra_queries=[rewritten_query] if did_rewrite else None,
                 allowed_document_ids=allowed,
                 top_k=body.top_k,
             )
@@ -252,7 +256,11 @@ def post_message(
         if gen_res.degraded_mode
         else ("insufficient_evidence" if gen_res.is_refusal else verification.overall_status)
     )
-    token_usage_meta: dict[str, Any] = {"model": gen_res.model}
+    token_usage_meta: dict[str, Any] = {
+        "model": gen_res.model,
+        "original_query": original_query,
+        "rewritten_query": rewritten_query if did_rewrite else None,
+    }
     if gen_res.degraded_mode:
         token_usage_meta["degraded_mode"] = True
         token_usage_meta["error_message"] = gen_res.error_message
@@ -354,13 +362,16 @@ def stream_message(
 
         yield f"event: status\ndata: {json.dumps({'stage': 'retrieving', 'message': 'Searching knowledge base...'})}\n\n"
 
-        # 1. Query rewrite + Retrieve
+        # 1. Query rewrite + Multi-query Retrieve
         generator = _get_generator()
         stream_history = [
             {"role": m.role, "content": m.content}
             for m in session.messages[-6:]
         ]
-        retrieval_query = generator.rewrite_query(body.content.strip(), stream_history)
+        original_query = body.content.strip()
+        rewritten_query = generator.rewrite_query(original_query, stream_history)
+        did_rewrite = rewritten_query.lower() != original_query.lower()
+        retrieval_query = rewritten_query
 
         retriever = _get_retriever()
         retrieved_chunks_json: list[dict[str, Any]] = []
@@ -370,7 +381,8 @@ def stream_message(
             try:
                 retrieval_res = retriever.retrieve(
                     db,
-                    retrieval_query,
+                    original_query,
+                    extra_queries=[rewritten_query] if did_rewrite else None,
                     allowed_document_ids=allowed,
                     top_k=body.top_k,
                 )
@@ -392,7 +404,7 @@ def stream_message(
             except Exception as e:
                 logger.warning("Retrieval stream error: %s", e)
 
-        yield f"event: status\ndata: {json.dumps({'stage': 'generating', 'candidate_count': len(retrieved_chunks_json), 'retrieval_query': retrieval_query})}\n\n"
+        yield f"event: status\ndata: {json.dumps({'stage': 'generating', 'candidate_count': len(retrieved_chunks_json), 'retrieval_query': retrieval_query, 'original_query': original_query, 'rewritten_query': rewritten_query if did_rewrite else None})}\n\n"
 
         # 2. Generate and stream tokens
         full_text_parts: list[str] = []
@@ -438,6 +450,8 @@ def stream_message(
         }
         token_usage_meta: dict[str, Any] = {
             "model": getattr(gen_res, "model", generator.model),
+            "original_query": original_query,
+            "rewritten_query": rewritten_query if did_rewrite else None,
         }
         if is_degraded:
             token_usage_meta["degraded_mode"] = True
@@ -489,7 +503,7 @@ def stream_message(
                 logger.warning("Failed to store streaming answer in cache: %s", cache_err)
 
         yield f"event: citations\ndata: {json.dumps({'citations': citations_json, 'status': overall_status})}\n\n"
-        yield f"event: done\ndata: {json.dumps({'message_id': assistant_msg_id, 'latencies': latencies, 'retrieval_query': retrieval_query, 'degraded_mode': is_degraded})}\n\n"
+        yield f"event: done\ndata: {json.dumps({'message_id': assistant_msg_id, 'latencies': latencies, 'retrieval_query': retrieval_query, 'original_query': original_query, 'rewritten_query': rewritten_query if did_rewrite else None, 'degraded_mode': is_degraded})}\n\n"
 
     return StreamingResponse(
         event_stream(),

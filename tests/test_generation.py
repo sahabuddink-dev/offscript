@@ -109,6 +109,74 @@ class TestGeminiGenerator(unittest.TestCase):
             rewritten = gen.rewrite_query("give in short structured way", history)
         self.assertEqual(rewritten, "give in short structured way")
 
+    def test_rewriter_skips_first_message_and_standalone_queries(self):
+        from unittest.mock import patch
+
+        gen = GeminiGenerator(api_key="test-key")
+        history = [
+            {"role": "user", "content": "What is Java RMI?"},
+            {"role": "assistant", "content": "RMI allows calling remote methods [S1]."},
+        ]
+        with patch("app.services.generation.gemini.urlopen") as mock_http:
+            # First message in session -> never rewrite
+            self.assertEqual(
+                gen.rewrite_query("example of complicated RPC", None),
+                "example of complicated RPC",
+            )
+            # Standalone multi-turn query with entities and no pronoun/ellipsis -> never rewrite
+            self.assertEqual(
+                gen.rewrite_query("example of complicated RPC", history),
+                "example of complicated RPC",
+            )
+            mock_http.assert_not_called()
+
+    def test_rewriter_rejects_synonym_swap_and_allows_reference_resolution(self):
+        import io
+        import json
+        from unittest.mock import patch
+
+        gen = GeminiGenerator(api_key="test-key")
+        history = [
+            {"role": "user", "content": "What is complicated RPC?"},
+            {"role": "assistant", "content": "Complicated RPC passes complex structures [S1]."},
+        ]
+
+        class _FakeResp:
+            def __init__(self, txt):
+                self._b = json.dumps({"candidates": [{"content": {"parts": [{"text": txt}]}}]}).encode()
+
+            def read(self):
+                return self._b
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+        # Synonym swap ("example" missing / "complex" substituted) -> rejected
+        with patch("app.services.generation.gemini.urlopen", return_value=_FakeResp("samples of complex remote procedure calls")):
+            out = gen.rewrite_query("give its example", history)
+        self.assertEqual(out, "give its example")
+
+        # Valid resolution preserving "example" -> accepted
+        with patch("app.services.generation.gemini.urlopen", return_value=_FakeResp("give example of complicated RPC")):
+            out_ok = gen.rewrite_query("give its example", history)
+        self.assertEqual(out_ok, "give example of complicated RPC")
+
+    def test_format_prompt_example_intent_instructs_concrete_example(self):
+        chunks = [
+            {
+                "document_filename": "MODULE1.pdf",
+                "page_start": 8,
+                "text": "Complicated RPC passes complex structures.",
+                "parent_text": 'Complicated RPC passes complex structures.\n\nStudent = { Name: "Saif", RollNo: 91 }',
+            }
+        ]
+        prompt = self.generator._format_prompt("Give an example of complicated RPC.", chunks)
+        self.assertIn("Answer Intent (Example)", prompt)
+        self.assertIn("RollNo: 91", prompt)
+
     def test_generate_stream_yields_tokens(self):
         chunks = [
             {

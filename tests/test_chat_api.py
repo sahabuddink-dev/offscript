@@ -250,6 +250,8 @@ class TestChatAPI(unittest.TestCase):
             self.assertEqual(data["citations"][0]["citation_index"], 1)
             self.assertEqual(data["citations"][0]["document_filename"], "financials.pdf")
             self.assertIn("latencies", data)
+            self.assertEqual(data["original_query"], "What was the total revenue in Q3?")
+            self.assertIsNone(data["rewritten_query"])
 
     def test_stream_message_sse_events(self):
         res = self.client.post("/api/chat/sessions", json={"title": "Streaming Test"})

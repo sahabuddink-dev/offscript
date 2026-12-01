@@ -416,16 +416,33 @@ def _emit_prose_and_list_chunks(
     return chunks
 
 
+_SUBHEADING_L3_RE = re.compile(
+    r"^(?:example(?:s)?|working|diagram(?:s)?|advantage(?:s)?|disadvantage(?:s)?|limitation(?:s)?|application(?:s)?|syntax|note)\s*:?$",
+    re.IGNORECASE,
+)
+
+
 def _heading_level_of(item: DocumentContent) -> int:
     content = item.content if isinstance(item.content, dict) else {}
     source = item.source if isinstance(item.source, dict) else {}
     lvl = content.get("heading_level") or source.get("heading_level")
-    if lvl in (1, 2, 3):
-        return int(lvl)
     txt = _extract_text_from_item(item)
+    if lvl in (1, 2, 3):
+        if int(lvl) == 2 and _SUBHEADING_L3_RE.match(txt):
+            return 3
+        return int(lvl)
     if re.match(r"^(?:Q\d+[.)]|MODULE\s+\d+)\b", txt, re.IGNORECASE):
         return 1
+    if _SUBHEADING_L3_RE.match(txt):
+        return 3
     return 2
+
+
+def _parent_section_key(section_path: str) -> str:
+    parts = [p.strip() for p in section_path.split(" > ") if p.strip()]
+    if len(parts) >= 2:
+        return f"{parts[0]} > {parts[1]}"
+    return section_path
 
 
 def chunk_document_content(
@@ -447,6 +464,7 @@ def chunk_document_content(
     # Group items by hierarchical section path without crossing L1 boundaries
     l1_heading: str | None = None
     l2_heading: str | None = None
+    l3_heading: str | None = None
 
     child_chunks: list[dict[str, Any]] = []
     # Buffer of contiguous prose/list items in current section
@@ -455,13 +473,10 @@ def chunk_document_content(
     buf_heading_level: int | None = None
 
     def _current_section() -> tuple[str, int | None]:
-        if l1_heading and l2_heading:
-            return f"{l1_heading} > {l2_heading}", 2
-        if l1_heading:
-            return l1_heading, 1
-        if l2_heading:
-            return l2_heading, 2
-        return "root", None
+        parts = [p for p in (l1_heading, l2_heading, l3_heading) if p]
+        if not parts:
+            return "root", None
+        return " > ".join(parts), len(parts)
 
     def _flush_prose() -> None:
         nonlocal prose_buffer
@@ -489,8 +504,12 @@ def chunk_document_content(
             if lvl == 1:
                 l1_heading = htext
                 l2_heading = None
+                l3_heading = None
+            elif lvl == 3 and l2_heading and not _SUBHEADING_L3_RE.match(l2_heading):
+                l3_heading = htext
             else:
                 l2_heading = htext
+                l3_heading = None
             buf_section_path, buf_heading_level = _current_section()
             continue
 
@@ -596,11 +615,11 @@ def chunk_document_content(
     if not include_parents:
         return filtered_children
 
-    # Build parent section chunks (small-to-big) grouped by section_path
+    # Build parent section chunks (small-to-big) grouped by top-2 section levels (L1 > L2)
     parents: list[dict[str, Any]] = []
     by_section: dict[str, list[dict[str, Any]]] = {}
     for ch in filtered_children:
-        by_section.setdefault(ch["section_path"], []).append(ch)
+        by_section.setdefault(_parent_section_key(ch["section_path"]), []).append(ch)
 
     for sec_path, sec_children in by_section.items():
         # Combine child texts up to PARENT_MAX_REAL_TOKENS (~800 tokens)

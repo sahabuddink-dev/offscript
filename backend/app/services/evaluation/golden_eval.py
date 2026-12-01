@@ -50,6 +50,7 @@ class GoldenQuestion:
     expected_pages: list[int]
     reference_answer: str
     is_answerable: bool
+    intent_type: str | None = None
 
 
 def load_golden_questions(path: Path = DEFAULT_GOLDEN_PATH) -> list[GoldenQuestion]:
@@ -70,6 +71,7 @@ def load_golden_questions(path: Path = DEFAULT_GOLDEN_PATH) -> list[GoldenQuesti
                     expected_pages=list(row.get("expected_pages") or []),
                     reference_answer=row["reference_answer"],
                     is_answerable=bool(row.get("is_answerable", True)),
+                    intent_type=row.get("intent_type"),
                 )
             )
     return questions
@@ -119,6 +121,7 @@ def run_golden_evaluation(
     report_dir: Path = DEFAULT_REPORT_DIR,
     limit: int | None = None,
     sleep_between_calls: float = 0.2,
+    judge_mode: str = "intent",
 ) -> dict[str, Any]:
     questions = load_golden_questions(golden_path)
     if limit is not None:
@@ -247,10 +250,22 @@ def run_golden_evaluation(
             correctness = compute_answer_correctness(gen_res.answer, q.reference_answer)
             refusal_acc = compute_refusal_accuracy(gen_res.is_refusal, not q.is_answerable)
 
+            completeness_score: float | None = None
+            should_judge = q.is_answerable and (
+                judge_mode == "all" or (judge_mode == "intent" and q.category == "intent")
+            )
+            if should_judge:
+                completeness_score = generator.judge_answer_completeness(
+                    q.question,
+                    q.reference_answer,
+                    gen_res.answer,
+                )
+
             per_question.append(
                 {
                     "id": q.id,
                     "category": q.category,
+                    "intent_type": q.intent_type,
                     "question": q.question,
                     "is_answerable": q.is_answerable,
                     "is_refusal": gen_res.is_refusal,
@@ -270,6 +285,7 @@ def run_golden_evaluation(
                     "citation_recall": cite_metrics["recall"],
                     "faithfulness": faithfulness,
                     "answer_correctness": correctness,
+                    "answer_completeness": completeness_score,
                     "refusal_accuracy": refusal_acc,
                     "retrieval_ms": lats.total_ms,
                     "generation_ms": gen_ms,
@@ -278,9 +294,10 @@ def run_golden_evaluation(
                     "reference_answer": q.reference_answer,
                 }
             )
+            comp_str = f" Comp={completeness_score}" if completeness_score is not None else ""
             print(
                 f"[{idx}/{len(questions)}] {q.id} ({q.category}) "
-                f"R@5={r_at_5} MRR={mrr} Faith={faithfulness} RefusalOK={refusal_acc} "
+                f"R@5={r_at_5} MRR={mrr} Faith={faithfulness} RefusalOK={refusal_acc}{comp_str} "
                 f"({total_ms:.0f}ms)"
             )
             if sleep_between_calls > 0:
@@ -299,6 +316,21 @@ def run_golden_evaluation(
         for stage, vals in stage_latencies.items()
     }
 
+    intent_rows = [
+        r for r in per_question if r["category"] == "intent" and r.get("answer_completeness") is not None
+    ]
+    judged_rows = [r for r in per_question if r.get("answer_completeness") is not None]
+    intent_completeness = (
+        round(sum(r["answer_completeness"] for r in intent_rows) / len(intent_rows), 4)
+        if intent_rows
+        else None
+    )
+    judged_completeness = (
+        round(sum(r["answer_completeness"] for r in judged_rows) / len(judged_rows), 4)
+        if judged_rows
+        else None
+    )
+
     summary = {
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "label": output_prefix,
@@ -307,6 +339,9 @@ def run_golden_evaluation(
         "total_questions": len(per_question),
         "answerable_questions": len(answerable_rows),
         "unanswerable_questions": len(per_question) - len(answerable_rows),
+        "intent_questions_judged": len(intent_rows),
+        "intent_answer_completeness": intent_completeness,
+        "answer_completeness_judged": judged_completeness,
         "metrics_all": {
             "recall_at_3": round(sum(r["recall_at_3"] for r in per_question) / n, 4),
             "recall_at_5": round(sum(r["recall_at_5"] for r in per_question) / n, 4),
@@ -366,6 +401,8 @@ def run_golden_evaluation(
         f"| **Faithfulness** | {m_all['faithfulness']:.4f} | {m_ans['faithfulness']:.4f} |",
         f"| **Answer Correctness (F1)** | {m_all['answer_correctness']:.4f} | {m_ans['answer_correctness']:.4f} |",
         f"| **Refusal Accuracy** | {m_all['refusal_accuracy']:.4f} | — |",
+        f"| **Answer Completeness (Gemini Judge, Intent)** | {intent_completeness if intent_completeness is not None else '—'} | — |",
+        f"| **Answer Completeness (Gemini Judge, All Judged)** | {judged_completeness if judged_completeness is not None else '—'} | — |",
         "",
         "## Per-Stage Latency (ms)",
         "",
@@ -388,6 +425,13 @@ def run_golden_evaluation(
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Run OffScript golden-set evaluation")
     parser.add_argument("--output-prefix", default="baseline")
+    parser.add_argument("--golden-path", default=str(DEFAULT_GOLDEN_PATH))
     parser.add_argument("--limit", type=int, default=None)
+    parser.add_argument("--judge-mode", choices=["intent", "all", "none"], default="intent")
     args = parser.parse_args()
-    run_golden_evaluation(output_prefix=args.output_prefix, limit=args.limit)
+    run_golden_evaluation(
+        golden_path=Path(args.golden_path),
+        output_prefix=args.output_prefix,
+        limit=args.limit,
+        judge_mode=args.judge_mode,
+    )
