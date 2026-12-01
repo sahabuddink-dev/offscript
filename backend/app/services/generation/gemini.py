@@ -11,11 +11,12 @@ from typing import Any, Generator
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+from app.core.config import GEMINI_MODEL, get_gemini_model
 from app.services.citations.resolver import parse_citation_indices
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
+DEFAULT_GEMINI_MODEL: str = GEMINI_MODEL
 
 SYSTEM_INSTRUCTION = """You are OffScript, an enterprise document intelligence assistant.
 Your duty is to answer questions strictly and exclusively based on the numbered source excerpts provided.
@@ -62,7 +63,7 @@ class GeminiGenerator:
     ) -> None:
         raw_key = api_key if api_key is not None else os.getenv("GEMINI_API_KEY")
         self.api_key = raw_key.strip() if raw_key else None
-        self.model = (model or os.getenv("GEMINI_MODEL") or DEFAULT_GEMINI_MODEL).strip()
+        self.model = (model or get_gemini_model()).strip()
         self.timeout_seconds = timeout_seconds
         self.temperature = temperature
         self.max_retries = max_retries

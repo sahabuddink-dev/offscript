@@ -10,13 +10,14 @@ from typing import Any
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from app.core.config import CHUNKING_STRATEGY
 from app.models import Chunk, Document, DocumentContent
 from app.services.document_processing.cleaner import (
     BULLET_GLYPHS,
     clean_extracted_text,
 )
 
-STRATEGY_NAME = "hierarchical_v2"
+STRATEGY_NAME = CHUNKING_STRATEGY
 
 # Real BGE token budgets
 TARGET_REAL_TOKENS = 280

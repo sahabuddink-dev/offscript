@@ -255,6 +255,53 @@ class TestSemanticCache(unittest.TestCase):
         user_metrics = self.cache.get_metrics(user_id=self.user_a_id)
         self.assertEqual(user_metrics["total_cached_entries"], 1)
 
+    def test_chunk_strategy_invalidation(self):
+        cache_v1 = SemanticCache(
+            redis_client=None,
+            embedder=self.embedder,
+            chunk_strategy="structure_aware",
+        )
+        cache_v1.set(
+            query="What is the CEO salary?",
+            user_id=self.user_a_id,
+            answer="Old v1 answer",
+            citations=[],
+            referenced_doc_ids=[self.doc_1_id],
+        )
+        # Same strategy hits
+        self.assertIsNotNone(
+            cache_v1.get("What is the CEO salary?", user_id=self.user_a_id, allowed_doc_ids=[self.doc_1_id])
+        )
+        # Re-chunked strategy misses
+        cache_v2 = SemanticCache(
+            redis_client=None,
+            embedder=self.embedder,
+            chunk_strategy="hierarchical_v2",
+        )
+        self.assertIsNone(
+            cache_v2.get("What is the CEO salary?", user_id=self.user_a_id, allowed_doc_ids=[self.doc_1_id])
+        )
+
+    def test_per_user_lru_eviction_cap(self):
+        lru_cache = SemanticCache(
+            redis_client=None,
+            embedder=self.embedder,
+            max_entries_per_user=2,
+        )
+        lru_cache.set("what was total revenue in q3?", self.user_a_id, "Ans1", [], [self.doc_1_id])
+        lru_cache.set("what is the ceo salary?", self.user_a_id, "Ans2", [], [self.doc_1_id])
+        # Touch first entry so second becomes LRU
+        self.assertIsNotNone(
+            lru_cache.get("what was total revenue in q3?", self.user_a_id, [self.doc_1_id])
+        )
+        # Insert 3rd entry -> should evict "what is the ceo salary?" (LRU)
+        lru_cache.set("unknown question?", self.user_a_id, "Ans3", [], [self.doc_1_id])
+        metrics = lru_cache.get_metrics(user_id=self.user_a_id)
+        self.assertEqual(metrics["total_cached_entries"], 2)
+        self.assertIsNone(
+            lru_cache.get("what is the ceo salary?", self.user_a_id, [self.doc_1_id])
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

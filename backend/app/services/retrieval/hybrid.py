@@ -10,6 +10,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import MIN_RERANK_SCORE, RERANK_MAX_CANDIDATES
 from app.models import Chunk, Document
 from app.services.embeddings import BGEEmbedder
 from app.services.reranking import BGEReranker, RerankResponse, RerankResult
@@ -24,8 +25,8 @@ DEFAULT_SPARSE_LIMIT: int = 30
 DEFAULT_FUSION_TOP_K: int = 20
 DEFAULT_FINAL_TOP_K: int = 5
 DEFAULT_RRF_K: int = 60
-DEFAULT_MAX_RERANK_CANDIDATES: int = int(os.getenv("RERANK_MAX_CANDIDATES", "10"))
-DEFAULT_MIN_RERANK_SCORE: float = float(os.getenv("MIN_RERANK_SCORE", "0.05"))
+DEFAULT_MAX_RERANK_CANDIDATES: int = RERANK_MAX_CANDIDATES
+DEFAULT_MIN_RERANK_SCORE: float = MIN_RERANK_SCORE
 
 
 @dataclass(frozen=True)

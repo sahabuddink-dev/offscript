@@ -5,6 +5,7 @@ import os
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+from app.core.config import get_gemini_model
 from app.services.document_processing.base import ProcessingError
 
 
@@ -18,7 +19,7 @@ def describe_image(image_bytes: bytes, mime_type: str) -> str | None:
     if not api_key:
         return None
 
-    model = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite").strip()
+    model = get_gemini_model()
     payload = {
         "contents": [
             {
@@ -86,7 +87,7 @@ def describe_ascii_diagram(diagram_text: str) -> str | None:
     if not api_key or not diagram_text.strip():
         return None
 
-    model = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite").strip()
+    model = get_gemini_model()
     payload = {
         "contents": [
             {
