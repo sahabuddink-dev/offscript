@@ -47,12 +47,15 @@ jobs:
 
       - name: Validate Alembic Migrations
         working-directory: ./backend
+        env:
+          DATABASE_URL: postgresql+psycopg://offscript_user:offscript_ci_password@localhost:5433/offscript_db
         run: |
           PYTHONPATH=. alembic upgrade head --sql
 
       - name: Run Full Unit & API Test Suite
         env:
           PYTHONPATH: backend
+          DATABASE_URL: postgresql+psycopg://offscript_user:offscript_ci_password@localhost:5433/offscript_db
           REDIS_URL: redis://localhost:6379/0
           SKIP_MODEL_WARMUP: "1"
         run: |
@@ -61,12 +64,14 @@ jobs:
       - name: Run Module 6 Evaluation Benchmark
         env:
           PYTHONPATH: backend
+          DATABASE_URL: postgresql+psycopg://offscript_user:offscript_ci_password@localhost:5433/offscript_db
         run: |
           python -m app.services.evaluation.runner
 
       - name: Run Module 5 Cache Evaluation Benchmark
         env:
           PYTHONPATH: backend
+          DATABASE_URL: postgresql+psycopg://offscript_user:offscript_ci_password@localhost:5433/offscript_db
           REDIS_URL: redis://localhost:6379/0
         run: |
           python -m app.services.semantic_cache.evaluator
