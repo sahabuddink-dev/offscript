@@ -4,6 +4,8 @@ import { getExtractedContent } from "../services/documentService.js";
 
 export default function ContentViewerModal({ document, onClose, onProcessRequested }) {
   const [contentList, setContentList] = useState([]);
+  const [extractionReport, setExtractionReport] = useState(null);
+  const [errorMessage, setErrorMessage] = useState("");
   const [status, setStatus] = useState("loading");
   const [filterType, setFilterType] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -15,10 +17,14 @@ export default function ContentViewerModal({ document, onClose, onProcessRequest
     async function loadContent() {
       setStatus("loading");
       setError("");
+      setExtractionReport(null);
+      setErrorMessage("");
       try {
         const data = await getExtractedContent(document.id);
         if (isMounted) {
           setContentList(data.items || []);
+          setExtractionReport(data.extraction_report || null);
+          setErrorMessage(data.error_message || "");
           setStatus(data.status || "not_started");
         }
       } catch (err) {
@@ -50,6 +56,9 @@ export default function ContentViewerModal({ document, onClose, onProcessRequest
 
     if (typeof rawContent.text === "string") return rawContent.text;
     if (typeof rawContent.description === "string") return rawContent.description;
+    if (typeof rawContent.label === "string" && rawContent.value !== undefined) {
+      return `${rawContent.label}: ${rawContent.value}`;
+    }
 
     if (Array.isArray(rawContent.headers) || Array.isArray(rawContent.rows)) {
       const lines = [];
@@ -228,6 +237,48 @@ export default function ContentViewerModal({ document, onClose, onProcessRequest
         </div>
 
         <div className="viewer-body">
+          {extractionReport && (
+            <div
+              className="extraction-report-panel"
+              style={{
+                background: "#f8fafc",
+                border: "1px solid #e2e8f0",
+                borderRadius: "8px",
+                padding: "10px 14px",
+                marginBottom: "14px",
+                fontSize: "12.5px",
+              }}
+            >
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "12px", alignItems: "center" }}>
+                <strong>Extraction Report:</strong>
+                <span>Items: <strong>{extractionReport.total_items ?? contentList.length}</strong></span>
+                <span>Tables: <strong>{extractionReport.tables_count ?? 0}</strong></span>
+                <span>Figures: <strong>{extractionReport.figures_count ?? 0}</strong></span>
+                <span>Dropped: <strong>{extractionReport.dropped_total ?? 0}</strong></span>
+                {extractionReport.counts_by_type && (
+                  <span style={{ color: "#475569" }}>
+                    {Object.entries(extractionReport.counts_by_type)
+                      .map(([k, v]) => `${k}: ${v}`)
+                      .join(" • ")}
+                  </span>
+                )}
+              </div>
+              {extractionReport.dropped_counts && Object.keys(extractionReport.dropped_counts).length > 0 && (
+                <div style={{ marginTop: "4px", color: "#64748b" }}>
+                  Dropped details:{" "}
+                  {Object.entries(extractionReport.dropped_counts)
+                    .map(([k, v]) => `${k}=${v}`)
+                    .join(", ")}
+                </div>
+              )}
+              {Array.isArray(extractionReport.warnings) && extractionReport.warnings.length > 0 && (
+                <div style={{ marginTop: "6px", color: "#b45309" }}>
+                  ⚠️ Warnings: {extractionReport.warnings.join(" | ")}
+                </div>
+              )}
+            </div>
+          )}
+
           {status === "loading" ? (
             <div className="state-card" role="status">
               Loading extracted content…
@@ -241,9 +292,11 @@ export default function ContentViewerModal({ document, onClose, onProcessRequest
               <div className="empty-icon" aria-hidden="true">▤</div>
               <h3>No extracted content yet</h3>
               <p>
-                {status === "queued" || status === "processing"
-                  ? "This document is currently being processed. Chunks will appear shortly."
-                  : "This document has not been processed yet."}
+                {errorMessage
+                  ? errorMessage
+                  : status === "queued" || status === "processing"
+                    ? "This document is currently being processed. Chunks will appear shortly."
+                    : "This document has not been processed yet."}
               </p>
               {status !== "processing" && status !== "queued" && onProcessRequested && (
                 <button

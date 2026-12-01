@@ -142,6 +142,7 @@ def get_processing_status(
         document_id=document_id,
         status=job.status,
         error_message=job.error_message,
+        extraction_report=getattr(job, "extraction_report", None),
         started_at=job.started_at,
         completed_at=job.completed_at,
         updated_at=job.updated_at,
@@ -167,6 +168,8 @@ def get_extracted_content(
     return ExtractedContentListRead(
         document_id=document_id,
         status=job.status if job else "not_started",
+        error_message=job.error_message if job else None,
+        extraction_report=getattr(job, "extraction_report", None) if job else None,
         items=[
             ExtractedContentRead.model_validate(item, from_attributes=True)
             for item in items

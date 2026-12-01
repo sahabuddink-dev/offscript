@@ -10,7 +10,11 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.database.connection import SessionLocal
 from app.models import Chunk, Document, DocumentContent, DocumentProcessing
 from app.services.chunking.chunker import persist_chunks_for_document
-from app.services.document_processing.base import ExtractedItem, ProcessingError
+from app.services.document_processing.base import (
+    ExtractedItem,
+    ProcessingError,
+    build_extraction_report,
+)
 from app.services.document_processing.docx import extract_docx
 from app.services.document_processing.pdf import extract_pdf
 from app.services.document_processing.pptx import extract_pptx
@@ -96,7 +100,17 @@ def process_document(
             resolved_version = doc_version if doc_version != 1 else getattr(document, "version", 1) or 1
 
         extracted_items = _extract(file_path, file_type)
+        extraction_report = build_extraction_report(extracted_items, file_type=file_type)
         completed_at = datetime.now(timezone.utc)
+
+        if not extracted_items and (file_type.lower().lstrip(".") != "txt" or document.file_size > 0):
+            # Clean any prior chunks/vectors before failing empty non-zero-byte docs
+            index = vector_index if vector_index is not None else ChromaVectorIndex()
+            try:
+                index.delete_document_version(document_id, resolved_version)
+            except Exception:
+                pass
+            raise ProcessingError("No extractable content found in document.")
 
         with SessionLocal() as db:
             job = db.get(DocumentProcessing, document_id)
@@ -144,6 +158,7 @@ def process_document(
 
             job.status = "completed"
             job.error_message = None
+            job.extraction_report = extraction_report
             job.completed_at = completed_at
             # Atomicity note: PostgreSQL and ChromaDB do NOT share a single
             # transaction. If db.commit() fails here, we attempt a best-effort
