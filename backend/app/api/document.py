@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_user
 from app.database.connection import get_db
-from app.models import Document
+from app.models import Document, DocumentProcessing
 from app.models.user import DocumentShare, User
 from app.schemas.auth import ShareDocumentRequest, ShareDocumentResponse
 from app.schemas.document import (
@@ -283,6 +283,13 @@ async def upload_document(
         await file.close()
 
 
+def _to_document_read(document: Document, processing_status: str | None) -> DocumentRead:
+    payload = DocumentRead.model_validate(document)
+    if document.status != "deleted" and processing_status:
+        payload.status = processing_status
+    return payload
+
+
 @router.get("/", response_model=DocumentListResponse)
 def list_documents(
     db: Session = Depends(get_db),
@@ -291,13 +298,14 @@ def list_documents(
     allowed = accessible_doc_ids(db, current_user.id)
     if not allowed:
         return DocumentListResponse(documents=[])
-    documents = db.scalars(
-        select(Document)
+    rows = db.execute(
+        select(Document, DocumentProcessing.status)
+        .outerjoin(DocumentProcessing, DocumentProcessing.document_id == Document.id)
         .where(Document.id.in_(allowed))
         .order_by(Document.created_at.desc(), Document.id)
     ).all()
     return DocumentListResponse(
-        documents=[DocumentRead.model_validate(document) for document in documents]
+        documents=[_to_document_read(document, proc_status) for document, proc_status in rows]
     )
 
 
@@ -356,7 +364,8 @@ def get_document(
     current_user: User = Depends(get_current_user),
 ) -> DocumentRead:
     document = _require_document_access(document_id, current_user, db)
-    return DocumentRead.model_validate(document)
+    processing = db.get(DocumentProcessing, document_id)
+    return _to_document_read(document, processing.status if processing else None)
 
 
 @router.delete("/{document_id}", response_model=MessageResponse)

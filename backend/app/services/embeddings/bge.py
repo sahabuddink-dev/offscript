@@ -1,4 +1,5 @@
 import math
+import threading
 import uuid
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -10,6 +11,9 @@ DEFAULT_MODEL_NAME = "BAAI/bge-base-en-v1.5"
 DEFAULT_MODEL_VERSION = "v1.5"
 DEFAULT_EMBEDDING_DIMENSION = 768
 QUERY_INSTRUCTION = "Represent this sentence for searching relevant passages: "
+
+_ENCODER_CACHE: dict[tuple[str, str | None, str | None], Any] = {}
+_ENCODER_CACHE_LOCK = threading.Lock()
 
 
 class _SentenceEncoder(Protocol):
@@ -79,23 +83,30 @@ class BGEEmbedder:
         if self._encoder is not None:
             return self._encoder
 
-        factory = self._encoder_factory
-        if factory is None:
-            try:
-                from sentence_transformers import SentenceTransformer
-            except ImportError as error:
-                raise RuntimeError(
-                    "BGE embedding requires sentence-transformers. "
-                    "Install the backend dependencies before loading the model."
-                ) from error
-            factory = SentenceTransformer
-
         options: dict[str, Any] = {}
         if self.revision is not None:
             options["revision"] = self.revision
         if self.device is not None:
             options["device"] = self.device
-        self._encoder = factory(self.model_name, **options)
+
+        if self._encoder_factory is not None:
+            self._encoder = self._encoder_factory(self.model_name, **options)
+            return self._encoder
+
+        cache_key = (self.model_name, self.revision, self.device)
+        with _ENCODER_CACHE_LOCK:
+            cached = _ENCODER_CACHE.get(cache_key)
+            if cached is None:
+                try:
+                    from sentence_transformers import SentenceTransformer
+                except ImportError as error:
+                    raise RuntimeError(
+                        "BGE embedding requires sentence-transformers. "
+                        "Install the backend dependencies before loading the model."
+                    ) from error
+                cached = SentenceTransformer(self.model_name, **options)
+                _ENCODER_CACHE[cache_key] = cached
+            self._encoder = cached
         return self._encoder
 
     def _encode(self, texts: Sequence[str]) -> list[EmbeddingVector]:

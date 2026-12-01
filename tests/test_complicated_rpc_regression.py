@@ -127,7 +127,7 @@ class ComplicatedRpcRegressionTests(unittest.TestCase):
         self.assertFalse(answer_res.is_refusal)
         self.assertFalse(answer_res.degraded_mode)
         self.assertIn("Student", answer_res.answer)
-        self.assertIn("RollNo: 91", answer_res.answer)
+        self.assertRegex(answer_res.answer, r"RollNo[*`]*\s*:\s*[*`]*\s*91\b")
 
 
 if __name__ == "__main__":

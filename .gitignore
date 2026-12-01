@@ -23,3 +23,10 @@ dist/
 # Uploaded documents
 storage/documents/*
 !storage/documents/.gitkeep
+
+# Playwright artifacts
+frontend/test-results/
+frontend/playwright-report/
+
+# Generated LLM cache
+reports/llm_cache/

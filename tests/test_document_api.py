@@ -325,6 +325,15 @@ class DocumentApiTests(unittest.TestCase):
         completed = self._wait_for_processing(document_id)
         self.assertEqual(completed["status"], "completed")
 
+        details_status, details = self._request("GET", f"/api/documents/{document_id}")
+        self.assertEqual(details_status, 200)
+        self.assertEqual(details["status"], "completed")
+
+        list_status, listing = self._request("GET", "/api/documents/")
+        self.assertEqual(list_status, 200)
+        listed = next(doc for doc in listing["documents"] if doc["id"] == document_id)
+        self.assertEqual(listed["status"], "completed")
+
         content_status, content = self._request(
             "GET",
             f"/api/documents/{document_id}/content",
@@ -370,6 +379,15 @@ class DocumentApiTests(unittest.TestCase):
         failed = self._wait_for_processing(document["id"])
         self.assertEqual(failed["status"], "failed")
         self.assertTrue(failed["error_message"])
+
+        details_status, details = self._request("GET", f"/api/documents/{document['id']}")
+        self.assertEqual(details_status, 200)
+        self.assertEqual(details["status"], "failed")
+
+        list_status, listing = self._request("GET", "/api/documents/")
+        self.assertEqual(list_status, 200)
+        listed = next(doc for doc in listing["documents"] if doc["id"] == document["id"])
+        self.assertEqual(listed["status"], "failed")
 
     def test_delete_removes_metadata_and_file_and_missing_id_is_404(self):
         upload_status, document = self._upload("delete-me.txt", b"delete this")

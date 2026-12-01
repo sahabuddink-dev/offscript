@@ -1,7 +1,7 @@
 """Add users, document_shares tables and owner_id to documents.
 
 Revision ID: 0001
-Revises:
+Revises: 0000
 Create Date: 2026-11-30
 """
 from __future__ import annotations
@@ -11,7 +11,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision = "0001"
-down_revision = None
+down_revision = "0000"
 branch_labels = None
 depends_on = None
 
