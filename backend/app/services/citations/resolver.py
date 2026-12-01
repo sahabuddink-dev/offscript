@@ -23,6 +23,7 @@ class ResolvedCitation:
     def to_dict(self) -> dict[str, Any]:
         return {
             "citation_index": self.citation_index,
+            "index": self.citation_index,
             "doc_id": str(self.doc_id),
             "document_filename": self.document_filename,
             "chunk_id": str(self.chunk_id) if self.chunk_id else None,
@@ -31,17 +32,21 @@ class ResolvedCitation:
             "section_path": self.section_path,
             "content_type": self.content_type,
             "evidence_snippet": self.evidence_snippet,
+            "snippet": self.evidence_snippet,
             "element_ids": [str(e) for e in self.element_ids],
         }
 
 
 def parse_citation_indices(text: str) -> list[int]:
-    """Parse all unique [1], [2], [1, 2] reference numbers in text."""
+    """Parse all unique [S1], [S2], [S1, S2] source marker numbers in text.
+
+    Ignores plain bracketed number arrays like [80, 75, 90].
+    """
     indices: set[int] = set()
-    matches = re.findall(r"\[(\d+(?:\s*,\s*\d+)*)\]", text)
+    matches = re.findall(r"\[S(\d+(?:\s*,\s*S?\d+)*)\]", text)
     for m in matches:
         for part in m.split(","):
-            part_clean = part.strip()
+            part_clean = part.strip().lstrip("S")
             if part_clean.isdigit():
                 indices.add(int(part_clean))
     return sorted(list(indices))

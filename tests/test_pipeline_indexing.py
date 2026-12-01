@@ -323,8 +323,9 @@ class AutomatedIngestionToIndexPipelineTests(unittest.TestCase):
 
         # 3. Chunks saved in PostgreSQL with structure and citation metadata
         saved_chunks = self.fake_db.chunks.get((document.id, 1), [])
-        self.assertGreaterEqual(len(saved_chunks), 2)
-        for chunk in saved_chunks:
+        child_chunks = [c for c in saved_chunks if not getattr(c, "is_parent", False)]
+        self.assertGreaterEqual(len(child_chunks), 2)
+        for chunk in child_chunks:
             self.assertEqual(chunk.doc_id, document.id)
             self.assertEqual(chunk.doc_version, 1)
             self.assertEqual(chunk.owner_id, owner_id)
@@ -332,10 +333,10 @@ class AutomatedIngestionToIndexPipelineTests(unittest.TestCase):
             self.assertTrue(chunk.text)
             self.assertTrue(chunk.embed_text)
 
-        # 4. Vectors indexed in ChromaDB collection
+        # 4. Vectors indexed in ChromaDB collection (child chunks only)
         collection = self.fake_client.collections[self.vector_index.collection_name]
-        self.assertEqual(collection.count(), len(saved_chunks))
-        for chunk in saved_chunks:
+        self.assertEqual(collection.count(), len(child_chunks))
+        for chunk in child_chunks:
             chunk_str_id = str(chunk.id)
             self.assertIn(chunk_str_id, collection.records)
             chroma_record = collection.records[chunk_str_id]
@@ -424,11 +425,14 @@ class AutomatedIngestionToIndexPipelineTests(unittest.TestCase):
 
         self.assertEqual(job.status, "completed")
         self.assertEqual(len(self.fake_db.content[document.id]), 1)
-        self.assertEqual(len(self.fake_db.chunks[(document.id, 1)]), 3)
+        old_children = [
+            c for c in self.fake_db.chunks[(document.id, 1)] if not getattr(c, "is_parent", False)
+        ]
+        self.assertGreaterEqual(len(old_children), 3)
 
         collection = self.fake_client.collections[self.vector_index.collection_name]
-        self.assertEqual(collection.count(), 3)
-        old_chunk_ids = {str(c.id) for c in self.fake_db.chunks[(document.id, 1)]}
+        self.assertEqual(collection.count(), len(old_children))
+        old_chunk_ids = {str(c.id) for c in old_children}
         self.assertEqual(set(collection.records.keys()), old_chunk_ids)
 
         # 2. Update document content to only 50 words (1 chunk) and reprocess
@@ -445,10 +449,11 @@ class AutomatedIngestionToIndexPipelineTests(unittest.TestCase):
 
         self.assertEqual(job.status, "completed")
 
-        # In PostgreSQL: only the 1 new chunk exists (no duplicates or stale chunks)
+        # In PostgreSQL: only the 1 new child chunk exists (no duplicates or stale chunks)
         saved_chunks = self.fake_db.chunks[(document.id, 1)]
-        self.assertEqual(len(saved_chunks), 1)
-        new_chunk_id = str(saved_chunks[0].id)
+        new_children = [c for c in saved_chunks if not getattr(c, "is_parent", False)]
+        self.assertEqual(len(new_children), 1)
+        new_chunk_id = str(new_children[0].id)
         self.assertNotIn(new_chunk_id, old_chunk_ids)
 
         # In ChromaDB: exactly 1 vector exists; all old/stale vectors were removed!
@@ -489,7 +494,10 @@ class AutomatedIngestionToIndexPipelineTests(unittest.TestCase):
         )
 
         self.assertEqual(job.status, "completed")
-        chunks = self.fake_db.chunks.get((document.id, 2), [])
+        chunks = [
+            c for c in self.fake_db.chunks.get((document.id, 2), [])
+            if not getattr(c, "is_parent", False)
+        ]
         self.assertGreaterEqual(len(chunks), 1)
 
         collection = self.fake_client.collections[self.vector_index.collection_name]

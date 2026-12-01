@@ -14,6 +14,12 @@ from typing import Any
 import redis
 from sqlalchemy.orm import Session
 
+from app.core.config import (
+    CHUNKING_STRATEGY,
+    SEMANTIC_CACHE_MAX_ENTRIES_PER_USER,
+    SEMANTIC_CACHE_THRESHOLD,
+    SEMANTIC_CACHE_TTL,
+)
 from app.models.document import Document
 from app.services.embeddings.bge import BGEEmbedder
 from app.services.semantic_cache.client import get_redis_client
@@ -24,8 +30,10 @@ from app.services.semantic_cache.normalizer import (
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_SIMILARITY_THRESHOLD = float(os.getenv("SEMANTIC_CACHE_THRESHOLD", "0.86"))
-DEFAULT_CACHE_TTL = 3600 * 24  # 24 hours
+DEFAULT_SIMILARITY_THRESHOLD = SEMANTIC_CACHE_THRESHOLD
+DEFAULT_CACHE_TTL = SEMANTIC_CACHE_TTL
+DEFAULT_MAX_ENTRIES_PER_USER = SEMANTIC_CACHE_MAX_ENTRIES_PER_USER
+DEFAULT_CHUNKING_STRATEGY = CHUNKING_STRATEGY
 
 
 @dataclass
@@ -66,16 +74,21 @@ class SemanticCache:
         embedder: BGEEmbedder | None = None,
         similarity_threshold: float = DEFAULT_SIMILARITY_THRESHOLD,
         default_ttl: int = DEFAULT_CACHE_TTL,
+        max_entries_per_user: int = DEFAULT_MAX_ENTRIES_PER_USER,
+        chunk_strategy: str = DEFAULT_CHUNKING_STRATEGY,
     ):
         self._redis = redis_client
         self._embedder = embedder
         self.similarity_threshold = similarity_threshold
         self.default_ttl = default_ttl
+        self.max_entries_per_user = max(1, max_entries_per_user)
+        self.chunk_strategy = chunk_strategy
 
         # In-memory fallback if Redis is unreachable
         self._memory_cache: dict[str, dict[str, Any]] = {}
         self._memory_exact: dict[str, str] = {}
         self._memory_user_keys: dict[str, set[str]] = {}
+        self._memory_user_lru: dict[str, dict[str, float]] = {}
         self._memory_doc_keys: dict[str, set[str]] = {}
 
         # Local metrics counters
@@ -120,7 +133,7 @@ class SemanticCache:
 
         user_id_str = str(user_id)
         norm_hash = self._hash_normalized(norm_query)
-        exact_key = f"cache:exact:{user_id_str}:{norm_hash}"
+        exact_key = f"cache:exact:{user_id_str}:{self.chunk_strategy}:{norm_hash}"
         client = self._get_redis()
 
         allowed_set = (
@@ -142,6 +155,7 @@ class SemanticCache:
         if entry_id:
             entry = self._load_entry(entry_id)
             if entry and self._validate_entry(entry, allowed_set, db):
+                self._touch_lru(user_id_str, entry_id)
                 latency_ms = round((time.perf_counter() - t_start) * 1000.0, 2)
                 self.metrics["hits"] += 1
                 self.metrics["exact_hits"] += 1
@@ -197,6 +211,7 @@ class SemanticCache:
                 cand_query = best_entry.get("query", "")
                 if not queries_have_entity_number_mismatch(query, cand_query):
                     if self._validate_entry(best_entry, allowed_set, db):
+                        self._touch_lru(user_id_str, best_entry.get("entry_id", ""))
                         latency_ms = round((time.perf_counter() - t_start) * 1000.0, 2)
                         self.metrics["hits"] += 1
                         self.metrics["semantic_hits"] += 1
@@ -247,6 +262,7 @@ class SemanticCache:
         entry_data = {
             "entry_id": entry_id,
             "user_id": user_id_str,
+            "chunk_strategy": self.chunk_strategy,
             "query": query,
             "normalized_query": norm_query,
             "embedding": query_vec,
@@ -260,17 +276,21 @@ class SemanticCache:
 
         client = self._get_redis()
         norm_hash = self._hash_normalized(norm_query)
-        exact_key = f"cache:exact:{user_id_str}:{norm_hash}"
+        exact_key = f"cache:exact:{user_id_str}:{self.chunk_strategy}:{norm_hash}"
         entry_key = f"cache:entry:{entry_id}"
         user_set_key = f"cache:user:{user_id_str}:keys"
+        user_lru_key = f"cache:user:{user_id_str}:lru"
 
         if client:
             try:
+                now_ts = time.time()
                 pipe = client.pipeline()
                 pipe.set(entry_key, json.dumps(entry_data), ex=effective_ttl)
                 pipe.set(exact_key, entry_id, ex=effective_ttl)
                 pipe.sadd(user_set_key, entry_id)
                 pipe.expire(user_set_key, effective_ttl * 2)
+                pipe.zadd(user_lru_key, {entry_id: now_ts})
+                pipe.expire(user_lru_key, effective_ttl * 2)
 
                 # Reverse indexing: doc_id -> cache_entry_ids
                 for doc_id in doc_ids_str:
@@ -279,6 +299,7 @@ class SemanticCache:
                     pipe.expire(doc_set_key, effective_ttl * 2)
 
                 pipe.execute()
+                self._evict_lru_if_needed(user_id_str)
                 return entry_id
             except Exception as e:
                 logger.warning("Failed to store cache entry in Redis: %s", e)
@@ -289,12 +310,14 @@ class SemanticCache:
         if user_id_str not in self._memory_user_keys:
             self._memory_user_keys[user_id_str] = set()
         self._memory_user_keys[user_id_str].add(entry_id)
+        self._memory_user_lru.setdefault(user_id_str, {})[entry_id] = time.time()
 
         for doc_id in doc_ids_str:
             if doc_id not in self._memory_doc_keys:
                 self._memory_doc_keys[doc_id] = set()
             self._memory_doc_keys[doc_id].add(entry_id)
 
+        self._evict_lru_if_needed(user_id_str)
         return entry_id
 
     def invalidate_document(self, doc_id: uuid.UUID | str) -> int:
@@ -351,11 +374,12 @@ class SemanticCache:
 
         if client:
             try:
-                client.delete(user_set_key)
+                client.delete(user_set_key, f"cache:user:{user_id_str}:lru")
             except Exception:
                 pass
         else:
             self._memory_user_keys.pop(user_id_str, None)
+            self._memory_user_lru.pop(user_id_str, None)
 
         return len(entry_ids)
 
@@ -366,10 +390,14 @@ class SemanticCache:
         if entry:
             user_id_str = entry.get("user_id", "")
             norm_query = entry.get("normalized_query", "")
+            strategy = entry.get("chunk_strategy", self.chunk_strategy)
             norm_hash = self._hash_normalized(norm_query)
-            exact_key = f"cache:exact:{user_id_str}:{norm_hash}"
+            exact_key = f"cache:exact:{user_id_str}:{strategy}:{norm_hash}"
             entry_key = f"cache:entry:{entry_id}"
             user_set_key = f"cache:user:{user_id_str}:keys"
+            user_lru_key = f"cache:user:{user_id_str}:lru"
+
+            ref_doc_ids = entry.get("referenced_doc_ids", [])
 
             if client:
                 try:
@@ -377,6 +405,9 @@ class SemanticCache:
                     pipe.delete(entry_key)
                     pipe.delete(exact_key)
                     pipe.srem(user_set_key, entry_id)
+                    pipe.zrem(user_lru_key, entry_id)
+                    for doc_id_str in ref_doc_ids:
+                        pipe.srem(f"cache:doc:{doc_id_str}:keys", entry_id)
                     pipe.execute()
                 except Exception:
                     pass
@@ -385,6 +416,11 @@ class SemanticCache:
                 self._memory_exact.pop(exact_key, None)
                 if user_id_str in self._memory_user_keys:
                     self._memory_user_keys[user_id_str].discard(entry_id)
+                if user_id_str in self._memory_user_lru:
+                    self._memory_user_lru[user_id_str].pop(entry_id, None)
+                for doc_id_str in ref_doc_ids:
+                    if doc_id_str in self._memory_doc_keys:
+                        self._memory_doc_keys[doc_id_str].discard(entry_id)
         else:
             if client:
                 try:
@@ -413,13 +449,56 @@ class SemanticCache:
                 return []
         return list(self._memory_user_keys.get(user_id_str, []))
 
+    def _touch_lru(self, user_id_str: str, entry_id: str) -> None:
+        client = self._get_redis()
+        now_ts = time.time()
+        if client:
+            try:
+                client.zadd(f"cache:user:{user_id_str}:lru", {entry_id: now_ts})
+            except Exception:
+                pass
+        else:
+            self._memory_user_lru.setdefault(user_id_str, {})[entry_id] = now_ts
+
+    def _evict_lru_if_needed(self, user_id_str: str) -> int:
+        """Cap per-user cache entries to max_entries_per_user using LRU eviction."""
+        client = self._get_redis()
+        evicted = 0
+        if client:
+            try:
+                lru_key = f"cache:user:{user_id_str}:lru"
+                total = int(client.zcard(lru_key) or 0)
+                if total > self.max_entries_per_user:
+                    excess = total - self.max_entries_per_user
+                    oldest = client.zrange(lru_key, 0, excess - 1)
+                    for old_id in oldest:
+                        self._delete_entry(old_id)
+                        evicted += 1
+            except Exception:
+                pass
+        else:
+            user_lru = self._memory_user_lru.get(user_id_str, {})
+            if len(user_lru) > self.max_entries_per_user:
+                excess = len(user_lru) - self.max_entries_per_user
+                oldest_ids = [
+                    eid
+                    for eid, _ in sorted(user_lru.items(), key=lambda kv: kv[1])[:excess]
+                ]
+                for old_id in oldest_ids:
+                    self._delete_entry(old_id)
+                    evicted += 1
+        return evicted
+
     def _validate_entry(
         self,
         entry: dict[str, Any],
         allowed_doc_ids: set[str] | None,
         db: Session | None,
     ) -> bool:
-        """Validate that referenced documents are still accessible and have matching versions."""
+        """Validate chunk strategy, document access permissions, and document versions."""
+        if entry.get("chunk_strategy") and entry.get("chunk_strategy") != self.chunk_strategy:
+            return False
+
         ref_doc_ids = entry.get("referenced_doc_ids", [])
 
         # 1. Access permissions: all referenced doc IDs must be in current allowed_doc_ids
@@ -444,22 +523,46 @@ class SemanticCache:
 
         return True
 
-    def get_metrics(self) -> dict[str, Any]:
-        """Return cache performance statistics."""
+    def reset_metrics(self) -> None:
+        """Reset internal metrics counters."""
+        self.metrics = {
+            "hits": 0,
+            "exact_hits": 0,
+            "semantic_hits": 0,
+            "misses": 0,
+            "invalidations": 0,
+            "latency_savings_ms": 0.0,
+        }
+
+    def get_metrics(self, user_id: uuid.UUID | str | None = None) -> dict[str, Any]:
+        """Return cache performance statistics.
+
+        If user_id is provided, total_cached_entries reflects that user's entries.
+        """
         total_queries = self.metrics["hits"] + self.metrics["misses"]
         hit_ratio = round((self.metrics["hits"] / total_queries), 4) if total_queries > 0 else 0.0
 
         client = self._get_redis()
         total_entries = 0
-        if client:
-            try:
-                # Count entry keys
-                keys = client.keys("cache:entry:*")
-                total_entries = len(keys)
-            except Exception:
-                total_entries = len(self._memory_cache)
+        if user_id is not None:
+            user_id_str = str(user_id)
+            if client:
+                try:
+                    total_entries = client.scard(f"cache:user:{user_id_str}:keys")
+                except Exception:
+                    total_entries = len(self._memory_user_keys.get(user_id_str, set()))
+            else:
+                total_entries = len(self._memory_user_keys.get(user_id_str, set()))
         else:
-            total_entries = len(self._memory_cache)
+            if client:
+                try:
+                    # Count entry keys
+                    keys = client.keys("cache:entry:*")
+                    total_entries = len(keys)
+                except Exception:
+                    total_entries = len(self._memory_cache)
+            else:
+                total_entries = len(self._memory_cache)
 
         return {
             "total_requests": total_queries,

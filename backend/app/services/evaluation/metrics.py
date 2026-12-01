@@ -122,6 +122,47 @@ def compute_faithfulness(
     return round(supported_count / len(claims), 4)
 
 
+def extract_normalized_numbers(text: str) -> list[float]:
+    """Extract normalized float values from text across comma-grouping, sci-notation, and percentages."""
+    if not text:
+        return []
+    values: list[float] = []
+    # Scientific notation like 3.3 x 10^18 or 3.3e18
+    consumed_spans: list[tuple[int, int]] = []
+    for m in re.finditer(r"(\d+(?:\.\d+)?)\s*(?:[x×*]\s*10\^|e)(\d+)", text, re.IGNORECASE):
+        consumed_spans.append(m.span())
+        try:
+            values.append(float(m.group(1)) * (10.0 ** int(m.group(2))))
+        except ValueError:
+            pass
+    # Comma-grouped or plain decimals
+    for m in re.finditer(r"\b(\d{1,3}(?:,\d{2,3})+|\d+(?:\.\d+)?)\b", text):
+        if any(s <= m.start() and m.end() <= e for s, e in consumed_spans):
+            continue
+        raw = m.group(1).replace(",", "")
+        try:
+            values.append(float(raw))
+        except ValueError:
+            continue
+    return values
+
+
+def compute_number_exact_match(predicted_answer: str, gold_answer: str) -> float | None:
+    """Fraction of expected numeric values present in prediction (within 1e-4 rel tol), or None if gold has no numbers."""
+    gold_nums = extract_normalized_numbers(gold_answer)
+    if not gold_nums:
+        return None
+    pred_nums = extract_normalized_numbers(predicted_answer)
+    if not pred_nums:
+        return 0.0
+    matched = 0
+    for g in gold_nums:
+        tol = max(1e-4, abs(g) * 1e-3)
+        if any(abs(p - g) <= tol for p in pred_nums):
+            matched += 1
+    return round(matched / len(gold_nums), 4)
+
+
 def compute_citation_metrics(
     cited_doc_ids: Sequence[Any],
     gold_doc_ids: Sequence[Any],

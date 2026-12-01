@@ -31,6 +31,7 @@ class TestObservability(unittest.TestCase):
         res = self.client.get("/health", headers={"x-request-id": custom_id})
         self.assertEqual(res.status_code, 200)
         self.assertEqual(res.headers.get("x-request-id"), custom_id)
+        self.assertIn("model_ready", res.json())
 
     def test_metrics_endpoint_snapshot(self):
         res = self.client.get("/api/metrics")

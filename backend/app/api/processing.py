@@ -1,4 +1,5 @@
 import logging
+import os
 import uuid
 from datetime import datetime, timezone
 
@@ -102,6 +103,8 @@ def start_document_processing(
     # Pass owner_id into the pipeline so chunks are attributed correctly
     # Durable background processing via RQ with graceful fallback to BackgroundTasks
     try:
+        if os.getenv("DISABLE_RQ_WORKER", "").lower() in ("true", "1"):
+            raise RuntimeError("RQ worker disabled by environment configuration")
         from app.workers.document_worker import enqueue_processing
         enqueue_processing(document_id, owner_id=document.owner_id or current_user.id)
     except Exception as exc:
@@ -140,6 +143,7 @@ def get_processing_status(
         document_id=document_id,
         status=job.status,
         error_message=job.error_message,
+        extraction_report=getattr(job, "extraction_report", None),
         started_at=job.started_at,
         completed_at=job.completed_at,
         updated_at=job.updated_at,
@@ -165,6 +169,8 @@ def get_extracted_content(
     return ExtractedContentListRead(
         document_id=document_id,
         status=job.status if job else "not_started",
+        error_message=job.error_message if job else None,
+        extraction_report=getattr(job, "extraction_report", None) if job else None,
         items=[
             ExtractedContentRead.model_validate(item, from_attributes=True)
             for item in items

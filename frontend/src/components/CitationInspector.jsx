@@ -33,7 +33,7 @@ export default function CitationInspector({ citation, onClose, onViewDocument })
     <aside className="citation-inspector-drawer" aria-label="Citation Inspector">
       <div className="inspector-header">
         <div className="inspector-title-row">
-          <span className="inspector-index">[{citation.index || 1}]</span>
+          <span className="inspector-index">[S{citation.citation_index ?? citation.index ?? 1}]</span>
           <h3>Source Evidence Inspector</h3>
         </div>
         <button
@@ -71,7 +71,7 @@ export default function CitationInspector({ citation, onClose, onViewDocument })
         <div className="inspector-section">
           <label className="inspector-label">Authoritative PostgreSQL Text Snippet</label>
           <div className="inspector-chunk-text">
-            {citation.snippet || citation.text || "No snippet text available."}
+            {citation.evidence_snippet || citation.snippet || citation.text || "No snippet text available."}
           </div>
         </div>
 

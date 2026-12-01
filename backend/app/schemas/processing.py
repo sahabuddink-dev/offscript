@@ -9,6 +9,7 @@ class ProcessingStatusRead(BaseModel):
     document_id: UUID
     status: str
     error_message: str | None = None
+    extraction_report: dict[str, Any] | None = None
     started_at: datetime | None = None
     completed_at: datetime | None = None
     updated_at: datetime | None = None
@@ -35,4 +36,6 @@ class ExtractedContentRead(BaseModel):
 class ExtractedContentListRead(BaseModel):
     document_id: UUID
     status: str
+    error_message: str | None = None
+    extraction_report: dict[str, Any] | None = None
     items: list[ExtractedContentRead]

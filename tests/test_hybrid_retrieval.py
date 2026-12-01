@@ -253,6 +253,40 @@ class HybridRetrievalTests(unittest.TestCase):
         self.assertEqual(response[0].strategy, self.chunk_1.strategy)
         self.assertEqual(response[0].document_filename, "annual.pdf")
 
+    def test_min_rerank_score_filters_low_score_chunks(self):
+        query = "irrelevant query"
+        db = Mock()
+        db.execute.return_value.all.return_value = [
+            (self.chunk_1, "annual.pdf", "uploaded"),
+        ]
+        self.reranker.rerank.side_effect = None
+        self.reranker.rerank.return_value = RerankResponse(
+            results=[
+                RerankResult(
+                    chunk_id=self.chunk_1.id,
+                    rerank_score=0.003,
+                    doc_id=self.doc_id,
+                    doc_version=1,
+                    content_type="paragraph",
+                    text="Low score chunk",
+                    rrf_score=0.016,
+                    rrf_rank=1,
+                )
+            ],
+            model_name="mock-reranker",
+            candidates_count=1,
+            latency_ms=5.0,
+        )
+        with patch("app.services.retrieval.hybrid.search_chunks_sparse", return_value=[]):
+            response = self.retriever.retrieve(
+                db,
+                query,
+                allowed_document_ids=[self.doc_id],
+                top_k=5,
+                min_rerank_score=0.05,
+            )
+        self.assertEqual(len(response), 0)
+
     def test_final_permission_check_excludes_unauthorized_and_deleted_docs(self):
         query = "security query"
         db = Mock()
@@ -402,6 +436,49 @@ class HybridRetrievalTests(unittest.TestCase):
 
         self.assertEqual(len(response), 1)
         self.assertEqual(response[0].chunk_id, self.chunk_1.id)
+
+    def test_multi_query_retrieval_fuses_original_and_rewritten_with_rrf(self):
+        query = "give its example"
+        rewritten = "give example of complicated RPC"
+        db = Mock()
+        db.execute.return_value.all.return_value = [
+            (self.chunk_1, "test.pdf", "processed"),
+            (self.chunk_2, "test.pdf", "processed"),
+        ]
+        db.scalars.return_value.all.return_value = []
+
+        sparse_q1 = [
+            SparseSearchResult(
+                chunk_id=self.chunk_2.id,
+                score=0.95,
+                doc_id=self.doc_id,
+                doc_version=1,
+                owner_id=None,
+                page_start=5,
+                page_end=6,
+                section_path="Section A",
+                content_type="paragraph",
+                text=self.chunk_2.text,
+                element_ids=[],
+            )
+        ]
+
+        with patch("app.services.retrieval.hybrid.search_chunks_sparse", side_effect=[[], sparse_q1]) as mock_sparse:
+            response = self.retriever.retrieve(
+                db,
+                query,
+                extra_queries=[rewritten],
+                allowed_document_ids=[self.doc_id],
+                top_k=5,
+            )
+
+        self.assertEqual(self.embedder.embed_query.call_count, 2)
+        self.assertEqual(mock_sparse.call_count, 2)
+        self.assertGreaterEqual(len(response), 2)
+        # Reranker received standalone rewritten query and section-prefixed text
+        rerank_call = self.reranker.rerank.call_args
+        self.assertEqual(rerank_call.args[0], rewritten)
+        self.assertTrue(any("[Section A/Overview]" in c.text for c in rerank_call.args[1]))
 
 
 if __name__ == "__main__":

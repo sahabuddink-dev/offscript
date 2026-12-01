@@ -2,7 +2,9 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
+    Boolean,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -56,7 +58,17 @@ class Chunk(Base):
         ARRAY(UUID(as_uuid=True)),
         nullable=True,
     )
-    strategy: Mapped[str] = mapped_column(String(80), nullable=False, default="structure_aware")
+    strategy: Mapped[str] = mapped_column(String(80), nullable=False, default="hierarchical_v3")
+    parent_chunk_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("document_chunks.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    heading_level: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    token_count_real: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    has_noise_ratio: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    is_parent: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     tsv: Mapped[str | None] = mapped_column(TSVECTOR, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

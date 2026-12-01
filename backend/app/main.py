@@ -1,4 +1,6 @@
 
+import logging
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -27,6 +29,24 @@ async def lifespan(app: FastAPI):
     # (e.g. sqlite-backed unit tests and first-run local dev without Alembic).
     Base.metadata.create_all(bind=engine)
     setup_structured_logging()
+
+    app.state.model_ready = False
+    if os.getenv("SKIP_MODEL_WARMUP", "").lower() not in ("1", "true", "yes"):
+        try:
+            from app.services.embeddings import BGEEmbedder
+            from app.services.reranking import BGEReranker
+
+            embedder = BGEEmbedder()
+            embedder.embed_query("warmup")
+            reranker = BGEReranker()
+            reranker.rerank(
+                "warmup",
+                [{"chunk_id": "00000000-0000-0000-0000-000000000000", "text": "warmup", "doc_id": "00000000-0000-0000-0000-000000000000", "doc_version": 1, "content_type": "paragraph"}],
+                top_n=1,
+            )
+            app.state.model_ready = True
+        except Exception as exc:
+            logging.getLogger(__name__).warning("Model warmup skipped/failed: %s", exc)
 
     yield
 
@@ -76,6 +96,9 @@ def root() -> dict[str, str]:
 
 
 @app.get("/health")
-def health() -> dict[str, str]:
-    return {"status": "healthy"}
+def health() -> dict[str, object]:
+    return {
+        "status": "healthy",
+        "model_ready": bool(getattr(app.state, "model_ready", False)),
+    }
 

@@ -1,14 +1,16 @@
 import logging
+import os
 import time
 import uuid
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import MIN_RERANK_SCORE, RERANK_MAX_CANDIDATES
 from app.models import Chunk, Document
 from app.services.embeddings import BGEEmbedder
 from app.services.reranking import BGEReranker, RerankResponse, RerankResult
@@ -23,7 +25,8 @@ DEFAULT_SPARSE_LIMIT: int = 30
 DEFAULT_FUSION_TOP_K: int = 20
 DEFAULT_FINAL_TOP_K: int = 5
 DEFAULT_RRF_K: int = 60
-DEFAULT_MAX_RERANK_CANDIDATES: int = 15
+DEFAULT_MAX_RERANK_CANDIDATES: int = RERANK_MAX_CANDIDATES
+DEFAULT_MIN_RERANK_SCORE: float = MIN_RERANK_SCORE
 
 
 @dataclass(frozen=True)
@@ -71,6 +74,8 @@ class HybridSearchResult:
     dense_score: float | None = None
     sparse_score: float | None = None
     document_filename: str | None = None
+    parent_chunk_id: uuid.UUID | None = None
+    parent_text: str | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -136,6 +141,7 @@ class HybridRetriever:
         final_top_k: int = DEFAULT_FINAL_TOP_K,
         rrf_k: int = DEFAULT_RRF_K,
         max_rerank_candidates: int = DEFAULT_MAX_RERANK_CANDIDATES,
+        min_rerank_score: float = DEFAULT_MIN_RERANK_SCORE,
     ) -> None:
         if dense_limit < 1:
             raise ValueError("dense_limit must be positive.")
@@ -157,6 +163,7 @@ class HybridRetriever:
         self.final_top_k = final_top_k
         self.rrf_k = rrf_k
         self.max_rerank_candidates = max_rerank_candidates
+        self.min_rerank_score = min_rerank_score
 
     def retrieve(
         self,
@@ -164,11 +171,15 @@ class HybridRetriever:
         query: str,
         *,
         allowed_document_ids: Sequence[uuid.UUID | str],
+        extra_queries: Sequence[str] | None = None,
+        rerank_query: str | None = None,
         top_k: int | None = None,
         dense_limit: int | None = None,
         sparse_limit: int | None = None,
         fusion_top_k: int | None = None,
         max_rerank_candidates: int | None = None,
+        min_rerank_score: float | None = None,
+        dynamic_top_k: bool = True,
     ) -> HybridRetrievalResponse:
         total_start = time.perf_counter()
 
@@ -211,74 +222,104 @@ class HybridRetriever:
 
         doc_ids_list = list(clean_doc_ids)
 
-        # 2. Query embedding generation
-        embed_ms = 0.0
-        query_vector: list[float] | None = None
-        try:
-            t_embed = time.perf_counter()
-            embedding_result = self.embedder.embed_query(clean_query)
-            query_vector = (
-                embedding_result.vector
-                if hasattr(embedding_result, "vector")
-                else list(embedding_result)
-            )
-            embed_ms = round((time.perf_counter() - t_embed) * 1000.0, 3)
-        except Exception as error:
-            logger.warning("Query embedding generation failed: %s", error)
+        # Normalize unique retrieval queries (original + optional rewritten queries)
+        unique_queries: list[str] = [clean_query]
+        if extra_queries:
+            for eq in extra_queries:
+                if isinstance(eq, str) and eq.strip() and eq.strip().lower() not in {
+                    q.lower() for q in unique_queries
+                }:
+                    unique_queries.append(eq.strip())
 
-        # 3 & 4. Concurrent dense and sparse retrieval
-        dense_results: list[DenseSearchResult] = []
-        sparse_results: list[SparseSearchResult] = []
+        def _retrieve_for_query(q_str: str) -> tuple[list[DenseSearchResult], list[SparseSearchResult], float, float, float]:
+            q_embed_ms = 0.0
+            q_vec: list[float] | None = None
+            try:
+                t_emb = time.perf_counter()
+                emb_res = self.embedder.embed_query(q_str)
+                q_vec = (
+                    emb_res.vector
+                    if hasattr(emb_res, "vector")
+                    else list(emb_res)
+                )
+                q_embed_ms = round((time.perf_counter() - t_emb) * 1000.0, 3)
+            except Exception as error:
+                logger.warning("Query embedding generation failed: %s", error)
+
+            def _run_d() -> tuple[list[DenseSearchResult], float]:
+                if not q_vec:
+                    return [], 0.0
+                t_d = time.perf_counter()
+                try:
+                    res = self.vector_index.query_similarity(
+                        query_vector=q_vec,
+                        top_k=effective_dense_limit,
+                        allowed_document_ids=doc_ids_list,
+                    )
+                    return res, round((time.perf_counter() - t_d) * 1000.0, 3)
+                except Exception as e:
+                    logger.warning("Dense retrieval failed or unavailable: %s", e)
+                    return [], round((time.perf_counter() - t_d) * 1000.0, 3)
+
+            def _run_s() -> tuple[list[SparseSearchResult], float]:
+                t_s = time.perf_counter()
+                try:
+                    res = search_chunks_sparse(
+                        db,
+                        query=q_str,
+                        allowed_document_ids=doc_ids_list,
+                        limit=effective_sparse_limit,
+                    )
+                    return res, round((time.perf_counter() - t_s) * 1000.0, 3)
+                except Exception as e:
+                    logger.warning("Sparse retrieval failed or unavailable: %s", e)
+                    return [], round((time.perf_counter() - t_s) * 1000.0, 3)
+
+            with ThreadPoolExecutor(max_workers=2) as executor:
+                f_d = executor.submit(_run_d)
+                f_s = executor.submit(_run_s)
+                d_res, d_ms = f_d.result()
+                s_res, s_ms = f_s.result()
+            return d_res, s_res, q_embed_ms, d_ms, s_ms
+
+        embed_ms = 0.0
         dense_ms = 0.0
         sparse_ms = 0.0
+        all_dense_for_single: list[DenseSearchResult] = []
+        all_sparse_for_single: list[SparseSearchResult] = []
+        multi_ranked_lists: list[tuple[str, Sequence[Any]]] = []
+        total_candidates_found = 0
 
-        def _run_dense() -> tuple[list[DenseSearchResult], float]:
-            if not query_vector:
-                return [], 0.0
-            t_d = time.perf_counter()
-            try:
-                res = self.vector_index.query_similarity(
-                    query_vector=query_vector,
-                    top_k=effective_dense_limit,
-                    allowed_document_ids=doc_ids_list,
-                )
-                elapsed = round((time.perf_counter() - t_d) * 1000.0, 3)
-                return res, elapsed
-            except Exception as e:
-                logger.warning("Dense retrieval failed or unavailable: %s", e)
-                return [], round((time.perf_counter() - t_d) * 1000.0, 3)
-
-        def _run_sparse() -> tuple[list[SparseSearchResult], float]:
-            t_s = time.perf_counter()
-            try:
-                res = search_chunks_sparse(
-                    db,
-                    query=clean_query,
-                    allowed_document_ids=doc_ids_list,
-                    limit=effective_sparse_limit,
-                )
-                elapsed = round((time.perf_counter() - t_s) * 1000.0, 3)
-                return res, elapsed
-            except Exception as e:
-                logger.warning("Sparse retrieval failed or unavailable: %s", e)
-                return [], round((time.perf_counter() - t_s) * 1000.0, 3)
-
-        with ThreadPoolExecutor(max_workers=2) as executor:
-            future_dense = executor.submit(_run_dense)
-            future_sparse = executor.submit(_run_sparse)
-            dense_results, dense_ms = future_dense.result()
-            sparse_results, sparse_ms = future_sparse.result()
-
-        total_candidates_found = len(dense_results) + len(sparse_results)
+        for q_idx, q_str in enumerate(unique_queries):
+            d_res, s_res, q_e_ms, q_d_ms, q_s_ms = _retrieve_for_query(q_str)
+            embed_ms = round(embed_ms + q_e_ms, 3)
+            dense_ms = round(dense_ms + q_d_ms, 3)
+            sparse_ms = round(sparse_ms + q_s_ms, 3)
+            total_candidates_found += len(d_res) + len(s_res)
+            if len(unique_queries) == 1:
+                all_dense_for_single = d_res
+                all_sparse_for_single = s_res
+            else:
+                if d_res:
+                    multi_ranked_lists.append((f"dense_q{q_idx}", d_res))
+                if s_res:
+                    multi_ranked_lists.append((f"sparse_q{q_idx}", s_res))
 
         # 5. RRF Fusion
         t_fusion = time.perf_counter()
-        fused_candidates: list[FusedSearchResult] = reciprocal_rank_fusion(
-            dense_results,
-            sparse_results,
-            k=self.rrf_k,
-            top_k=effective_fusion_top_k,
-        )
+        if len(unique_queries) == 1:
+            fused_candidates: list[FusedSearchResult] = reciprocal_rank_fusion(
+                all_dense_for_single,
+                all_sparse_for_single,
+                k=self.rrf_k,
+                top_k=effective_fusion_top_k,
+            )
+        else:
+            fused_candidates = reciprocal_rank_fusion(
+                ranked_lists=multi_ranked_lists,
+                k=self.rrf_k,
+                top_k=effective_fusion_top_k,
+            )
         fusion_ms = round((time.perf_counter() - t_fusion) * 1000.0, 3)
 
         if not fused_candidates:
@@ -296,22 +337,100 @@ class HybridRetriever:
                 ),
             )
 
-        # 6. Cross-Encoder Reranking
+        # 6. Authoritative chunk fetch from PostgreSQL + Permission Check BEFORE reranking
+        #    so the Cross-Encoder always scores real PostgreSQL text, not empty Chroma text.
+        t_db = time.perf_counter()
+        pre_rerank_candidates = fused_candidates[:effective_max_rerank]
+        candidate_ids = [r.chunk_id for r in pre_rerank_candidates]
+
+        chunk_rows = db.execute(
+            select(Chunk, Document.filename, Document.status)
+            .join(Document, Document.id == Chunk.doc_id)
+            .where(
+                Chunk.id.in_(candidate_ids),
+                Chunk.doc_id.in_(doc_ids_list),
+                Document.status != "deleted",
+            )
+        ).all()
+        db_fetch_ms = round((time.perf_counter() - t_db) * 1000.0, 3)
+
+        chunk_map: dict[uuid.UUID, tuple[Chunk, str]] = {}
+        parent_ids: set[uuid.UUID] = set()
+        for chunk, doc_filename, doc_status in chunk_rows:
+            if chunk.doc_id in clean_doc_ids and doc_status != "deleted":
+                chunk_map[chunk.id] = (chunk, doc_filename)
+                if getattr(chunk, "parent_chunk_id", None):
+                    parent_ids.add(chunk.parent_chunk_id)
+
+        if not chunk_map:
+            total_elapsed = round((time.perf_counter() - total_start) * 1000.0, 3)
+            return HybridRetrievalResponse(
+                results=[],
+                query=clean_query,
+                total_candidates=total_candidates_found,
+                latencies=HybridStageLatencies(
+                    embed_ms=embed_ms,
+                    dense_ms=dense_ms,
+                    sparse_ms=sparse_ms,
+                    fusion_ms=fusion_ms,
+                    db_fetch_ms=db_fetch_ms,
+                    total_ms=total_elapsed,
+                ),
+            )
+
+        def _rerank_text(db_chunk: Chunk) -> str:
+            sec = (db_chunk.section_path or "").strip()
+            if sec and sec != "root":
+                return f"[{sec}]\n{db_chunk.text}"
+            return db_chunk.text
+
+        hydrated_candidates = [
+            replace(c, text=_rerank_text(chunk_map[c.chunk_id][0]))
+            for c in pre_rerank_candidates
+            if c.chunk_id in chunk_map
+        ]
+
+        # 7. Cross-Encoder Reranking on section-enriched authoritative PostgreSQL text
+        effective_rerank_query = (rerank_query or "").strip() or (
+            unique_queries[-1] if len(unique_queries) > 1 else clean_query
+        )
         t_rerank = time.perf_counter()
         rerank_ms = 0.0
+        reranker_succeeded = False
         try:
             rerank_response = self.reranker.rerank(
-                clean_query,
-                fused_candidates,
+                effective_rerank_query,
+                hydrated_candidates,
                 top_n=effective_final_top_k,
                 max_candidates=effective_max_rerank,
             )
             rerank_candidates_list = list(rerank_response.results)
             rerank_ms = rerank_response.latency_ms or round((time.perf_counter() - t_rerank) * 1000.0, 3)
+            reranker_succeeded = True
         except Exception as error:
             logger.warning("Cross-encoder reranking failed, falling back to RRF candidates: %s", error)
-            rerank_candidates_list = fused_candidates[:effective_final_top_k]
+            rerank_candidates_list = hydrated_candidates[:effective_final_top_k]
             rerank_ms = round((time.perf_counter() - t_rerank) * 1000.0, 3)
+
+        effective_min_score = (
+            min_rerank_score if min_rerank_score is not None else self.min_rerank_score
+        )
+        if reranker_succeeded and effective_min_score > 0.0:
+            filtered: list[Any] = []
+            for cand in rerank_candidates_list:
+                r_score = getattr(cand, "rerank_score", None)
+                if r_score is not None and float(r_score) < effective_min_score:
+                    continue
+                if (
+                    dynamic_top_k
+                    and len(filtered) >= 2
+                    and r_score is not None
+                    and float(getattr(filtered[0], "rerank_score", 0.0) or 0.0) >= 0.25
+                    and float(r_score) < 0.08
+                ):
+                    break
+                filtered.append(cand)
+            rerank_candidates_list = filtered
 
         if not rerank_candidates_list:
             total_elapsed = round((time.perf_counter() - total_start) * 1000.0, 3)
@@ -325,30 +444,18 @@ class HybridRetriever:
                     sparse_ms=sparse_ms,
                     fusion_ms=fusion_ms,
                     rerank_ms=rerank_ms,
+                    db_fetch_ms=db_fetch_ms,
                     total_ms=total_elapsed,
                 ),
             )
 
-        # 7 & 8. Authoritative chunk fetch from PostgreSQL + Final Permission Check
-        t_db = time.perf_counter()
-        candidate_ids = [r.chunk_id for r in rerank_candidates_list]
-
-        chunk_rows = db.execute(
-            select(Chunk, Document.filename, Document.status)
-            .join(Document, Document.id == Chunk.doc_id)
-            .where(
-                Chunk.id.in_(candidate_ids),
-                Chunk.doc_id.in_(doc_ids_list),
-                Document.status != "deleted",
-            )
-        ).all()
-        db_fetch_ms = round((time.perf_counter() - t_db) * 1000.0, 3)
-
-        # Map authorized chunks by id
-        chunk_map: dict[uuid.UUID, tuple[Chunk, str]] = {}
-        for chunk, doc_filename, doc_status in chunk_rows:
-            if chunk.doc_id in clean_doc_ids and doc_status != "deleted":
-                chunk_map[chunk.id] = (chunk, doc_filename)
+        parent_text_map: dict[uuid.UUID, str] = {}
+        if parent_ids:
+            parent_rows = db.scalars(
+                select(Chunk).where(Chunk.id.in_(list(parent_ids)))
+            ).all()
+            for p_chunk in parent_rows:
+                parent_text_map[p_chunk.id] = p_chunk.text
 
         final_results: list[HybridSearchResult] = []
         for cand in rerank_candidates_list:
@@ -394,6 +501,10 @@ class HybridRetriever:
                     dense_score=cand.dense_score if hasattr(cand, "dense_score") else None,
                     sparse_score=cand.sparse_score if hasattr(cand, "sparse_score") else None,
                     document_filename=doc_filename,
+                    parent_chunk_id=getattr(chunk, "parent_chunk_id", None),
+                    parent_text=parent_text_map.get(getattr(chunk, "parent_chunk_id", None))
+                    if getattr(chunk, "parent_chunk_id", None)
+                    else None,
                     metadata=meta,
                 )
             )

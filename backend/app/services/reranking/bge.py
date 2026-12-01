@@ -1,3 +1,4 @@
+import threading
 import time
 import uuid
 from collections.abc import Callable, Sequence
@@ -9,6 +10,9 @@ DEFAULT_TOP_N: int = 5
 DEFAULT_MAX_CANDIDATES: int = 15
 DEFAULT_BATCH_SIZE: int = 16
 DEFAULT_MAX_LENGTH: int = 512
+
+_ENCODER_CACHE: dict[tuple[str, str | None, int | None], Any] = {}
+_ENCODER_CACHE_LOCK = threading.Lock()
 
 
 @dataclass(frozen=True)
@@ -150,24 +154,30 @@ class BGEReranker:
         if self._encoder is not None:
             return self._encoder
 
-        factory = self._encoder_factory
-        if factory is None:
-            try:
-                from sentence_transformers import CrossEncoder
-            except ImportError as error:
-                raise RuntimeError(
-                    "BGE reranking requires sentence-transformers. "
-                    "Install the backend dependencies before loading the model."
-                ) from error
-            factory = CrossEncoder
-
         options: dict[str, Any] = {}
         if self.device is not None:
             options["device"] = self.device
         if self.max_length is not None:
             options["max_length"] = self.max_length
 
-        self._encoder = factory(self.model_name, **options)
+        if self._encoder_factory is not None:
+            self._encoder = self._encoder_factory(self.model_name, **options)
+            return self._encoder
+
+        cache_key = (self.model_name, self.device, self.max_length)
+        with _ENCODER_CACHE_LOCK:
+            cached = _ENCODER_CACHE.get(cache_key)
+            if cached is None:
+                try:
+                    from sentence_transformers import CrossEncoder
+                except ImportError as error:
+                    raise RuntimeError(
+                        "BGE reranking requires sentence-transformers. "
+                        "Install the backend dependencies before loading the model."
+                    ) from error
+                cached = CrossEncoder(self.model_name, **options)
+                _ENCODER_CACHE[cache_key] = cached
+            self._encoder = cached
         return self._encoder
 
     def rerank(

@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class ChatSessionCreate(BaseModel):
@@ -20,12 +20,23 @@ class ChatMessageRead(BaseModel):
     role: str
     content: str
     retrieval_query: str | None = None
+    original_query: str | None = None
+    rewritten_query: str | None = None
     retrieved_chunks: list[dict[str, Any]] | None = None
     citations: list[dict[str, Any]] | None = None
     verification_status: str | None = None
     latencies: dict[str, float] | None = None
     token_usage: dict[str, Any] | None = None
     created_at: datetime
+
+    @model_validator(mode="after")
+    def _populate_query_debug_fields(self) -> "ChatMessageRead":
+        usage = self.token_usage if isinstance(self.token_usage, dict) else {}
+        if self.original_query is None and isinstance(usage.get("original_query"), str):
+            self.original_query = usage["original_query"]
+        if self.rewritten_query is None and isinstance(usage.get("rewritten_query"), str):
+            self.rewritten_query = usage["rewritten_query"]
+        return self
 
 
 class ChatSessionRead(BaseModel):

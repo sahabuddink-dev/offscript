@@ -241,6 +241,12 @@ class ChromaVectorIndex:
             where=self._version_filter(doc_id, doc_version),
         )
 
+    def delete_document(self, doc_id: uuid.UUID) -> None:
+        """Delete all vector embeddings for this document across all versions."""
+        self._get_collection().delete(
+            where={"doc_id": str(doc_id)},
+        )
+
     def reindex_document_version(
         self,
         chunks: Sequence[Chunk],
@@ -254,19 +260,25 @@ class ChromaVectorIndex:
         if any(chunk.doc_id != doc_id or chunk.doc_version != doc_version for chunk in chunks):
             raise ValueError("Reindex input must match the requested document and version.")
 
+        indexable_chunks = [
+            chunk
+            for chunk in chunks
+            if not getattr(chunk, "is_parent", False) and (chunk.embed_text or "").strip()
+        ]
         collection = self._get_collection()
         version_filter = self._version_filter(doc_id, doc_version)
         existing_ids = collection.get(
             where=version_filter,
             include=["metadatas"],
         )["ids"]
-        current_ids = {str(chunk.id) for chunk in chunks}
+        current_ids = {str(chunk.id) for chunk in indexable_chunks}
 
-        self.upsert_chunks(chunks)
+        if indexable_chunks:
+            self.upsert_chunks(indexable_chunks)
         stale_ids = [chunk_id for chunk_id in existing_ids if chunk_id not in current_ids]
         if stale_ids:
             collection.delete(ids=stale_ids)
-        return len(chunks)
+        return len(indexable_chunks)
 
     def query_similarity(
         self,

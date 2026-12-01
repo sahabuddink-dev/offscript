@@ -18,19 +18,39 @@ from app.services.generation.gemini import GenerationClaim
 class TestCitationResolver(unittest.TestCase):
     def test_parse_citation_indices(self):
         # Single citation
-        self.assertEqual(parse_citation_indices("Revenue was $42M [1]."), [1])
+        self.assertEqual(parse_citation_indices("Revenue was $42M [S1]."), [1])
 
         # Multiple comma-separated citations
-        self.assertEqual(parse_citation_indices("Multi-source fact [1, 2, 3]."), [1, 2, 3])
+        self.assertEqual(parse_citation_indices("Multi-source fact [S1, S2, S3]."), [1, 2, 3])
 
         # Consecutive brackets
-        self.assertEqual(parse_citation_indices("Fact with adjacent citations [1][2]."), [1, 2])
+        self.assertEqual(parse_citation_indices("Fact with adjacent citations [S1][S2]."), [1, 2])
 
         # Duplicate citations
-        self.assertEqual(parse_citation_indices("Repeated [1] and again [1]."), [1])
+        self.assertEqual(parse_citation_indices("Repeated [S1] and again [S1]."), [1])
 
         # No citations
         self.assertEqual(parse_citation_indices("No brackets here."), [])
+
+    def test_ignores_bracketed_number_arrays_and_out_of_range_markers(self):
+        text = "Student Marks: [80, 75, 90] and RollNo 91 [S1]. Also [S99] out of range."
+        self.assertEqual(parse_citation_indices(text), [1, 99])
+        doc_id = uuid.uuid4()
+        resolved = resolve_citations(
+            parse_citation_indices(text),
+            [
+                {
+                    "doc_id": str(doc_id),
+                    "document_filename": "module1.pdf",
+                    "text": "Student = { Name: 'Saif', RollNo: 91, Marks: [80, 75, 90] }",
+                }
+            ],
+        )
+        self.assertEqual(len(resolved), 1)
+        self.assertEqual(resolved[0].citation_index, 1)
+        d = resolved[0].to_dict()
+        self.assertIn("Marks: [80, 75, 90]", d["evidence_snippet"])
+        self.assertEqual(d["snippet"], d["evidence_snippet"])
 
     def test_resolve_citations_to_chunks(self):
         chunk1_id = uuid.uuid4()

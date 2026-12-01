@@ -1,0 +1,24 @@
+{
+  "timestamp": "2026-12-01T06:43:17.120019+00:00",
+  "answerable_questions": 38,
+  "strategies": {
+    "fixed_size": {
+      "chunk_count": 11,
+      "recall_at_5": 1.0,
+      "mrr": 0.6974,
+      "ndcg_at_5": 0.78
+    },
+    "structure_aware": {
+      "chunk_count": 52,
+      "recall_at_5": 0.9737,
+      "mrr": 0.8377,
+      "ndcg_at_5": 0.8726
+    },
+    "hierarchical_v2": {
+      "chunk_count": 65,
+      "recall_at_5": 0.9868,
+      "mrr": 0.8728,
+      "ndcg_at_5": 0.9001
+    }
+  }
+}

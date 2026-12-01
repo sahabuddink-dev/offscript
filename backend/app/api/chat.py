@@ -187,7 +187,17 @@ def post_message(
         db.refresh(assistant_msg)
         return ChatMessageRead.model_validate(assistant_msg)
 
-    # 3. Retrieve evidence
+    # 3. Conversation-aware query rewriting & multi-query retrieval
+    generator = _get_generator()
+    history = [
+        {"role": m.role, "content": m.content}
+        for m in session.messages[-6:]
+    ]
+    original_query = body.content.strip()
+    rewritten_query = generator.rewrite_query(original_query, history)
+    did_rewrite = rewritten_query.lower() != original_query.lower()
+    retrieval_query = rewritten_query
+
     retriever = _get_retriever()
     retrieved_chunks_json: list[dict[str, Any]] = []
     latencies: dict[str, float] = {}
@@ -196,7 +206,8 @@ def post_message(
         try:
             retrieval_res: HybridRetrievalResponse = retriever.retrieve(
                 db,
-                body.content.strip(),
+                original_query,
+                extra_queries=[rewritten_query] if did_rewrite else None,
                 allowed_document_ids=allowed,
                 top_k=body.top_k,
             )
@@ -213,6 +224,7 @@ def post_message(
                     "content_type": r.content_type,
                     "score": r.score,
                     "element_ids": [str(e) for e in (r.element_ids or [])],
+                    "parent_text": getattr(r, "parent_text", None),
                 })
         except Exception as e:
             logger.warning("Retrieval failed in chat: %s", e)
@@ -221,12 +233,7 @@ def post_message(
         latencies["retrieval_ms"] = 0.0
 
     # 4. Generate answer
-    generator = _get_generator()
-    history = [
-        {"role": m.role, "content": m.content}
-        for m in session.messages[-6:]
-    ]
-
+    # 4. Generate grounded answer (skips Gemini if no chunks passed min_rerank_score)
     gen_res = generator.generate(
         body.content.strip(),
         retrieved_chunks_json,
@@ -244,6 +251,19 @@ def post_message(
     latencies["total_ms"] = round((time.perf_counter() - total_start) * 1000.0, 2)
 
     citations_json = [c.to_dict() for c in verification.all_citations]
+    overall_status = (
+        "degraded"
+        if gen_res.degraded_mode
+        else ("insufficient_evidence" if gen_res.is_refusal else verification.overall_status)
+    )
+    token_usage_meta: dict[str, Any] = {
+        "model": gen_res.model,
+        "original_query": original_query,
+        "rewritten_query": rewritten_query if did_rewrite else None,
+    }
+    if gen_res.degraded_mode:
+        token_usage_meta["degraded_mode"] = True
+        token_usage_meta["error_message"] = gen_res.error_message
 
     # 6. Save assistant message
     assistant_msg = ChatMessage(
@@ -251,30 +271,31 @@ def post_message(
         session_id=session.id,
         role="assistant",
         content=gen_res.answer,
-        retrieval_query=body.content.strip(),
+        retrieval_query=retrieval_query,
         retrieved_chunks=retrieved_chunks_json,
         citations=citations_json,
-        verification_status=verification.overall_status,
+        verification_status=overall_status,
         latencies=latencies,
-        token_usage={"model": gen_res.model},
+        token_usage=token_usage_meta,
     )
     db.add(assistant_msg)
     db.commit()
     db.refresh(assistant_msg)
 
-    # Populate semantic cache
-    try:
-        ref_doc_ids = list({r["doc_id"] for r in retrieved_chunks_json if r.get("doc_id")})
-        cache.set(
-            query=body.content.strip(),
-            user_id=current_user.id,
-            answer=gen_res.answer,
-            citations=citations_json,
-            referenced_doc_ids=ref_doc_ids,
-            verification_status=verification.overall_status,
-        )
-    except Exception as cache_err:
-        logger.warning("Failed to store to semantic cache: %s", cache_err)
+    # Populate semantic cache (only when not degraded)
+    if not gen_res.degraded_mode:
+        try:
+            ref_doc_ids = list({r["doc_id"] for r in retrieved_chunks_json if r.get("doc_id")})
+            cache.set(
+                query=body.content.strip(),
+                user_id=current_user.id,
+                answer=gen_res.answer,
+                citations=citations_json,
+                referenced_doc_ids=ref_doc_ids,
+                verification_status=overall_status,
+            )
+        except Exception as cache_err:
+            logger.warning("Failed to store to semantic cache: %s", cache_err)
 
     return ChatMessageRead.model_validate(assistant_msg)
 
@@ -341,7 +362,17 @@ def stream_message(
 
         yield f"event: status\ndata: {json.dumps({'stage': 'retrieving', 'message': 'Searching knowledge base...'})}\n\n"
 
-        # 1. Retrieve
+        # 1. Query rewrite + Multi-query Retrieve
+        generator = _get_generator()
+        stream_history = [
+            {"role": m.role, "content": m.content}
+            for m in session.messages[-6:]
+        ]
+        original_query = body.content.strip()
+        rewritten_query = generator.rewrite_query(original_query, stream_history)
+        did_rewrite = rewritten_query.lower() != original_query.lower()
+        retrieval_query = rewritten_query
+
         retriever = _get_retriever()
         retrieved_chunks_json: list[dict[str, Any]] = []
         retrieval_ms = 0.0
@@ -350,7 +381,8 @@ def stream_message(
             try:
                 retrieval_res = retriever.retrieve(
                     db,
-                    body.content.strip(),
+                    original_query,
+                    extra_queries=[rewritten_query] if did_rewrite else None,
                     allowed_document_ids=allowed,
                     top_k=body.top_k,
                 )
@@ -367,37 +399,63 @@ def stream_message(
                         "content_type": r.content_type,
                         "score": r.score,
                         "element_ids": [str(e) for e in (r.element_ids or [])],
+                        "parent_text": getattr(r, "parent_text", None),
                     })
             except Exception as e:
                 logger.warning("Retrieval stream error: %s", e)
 
-        yield f"event: status\ndata: {json.dumps({'stage': 'generating', 'candidate_count': len(retrieved_chunks_json)})}\n\n"
+        yield f"event: status\ndata: {json.dumps({'stage': 'generating', 'candidate_count': len(retrieved_chunks_json), 'retrieval_query': retrieval_query, 'original_query': original_query, 'rewritten_query': rewritten_query if did_rewrite else None})}\n\n"
 
         # 2. Generate and stream tokens
-        generator = _get_generator()
         full_text_parts: list[str] = []
+        gen_res = None
 
         stream_gen = generator.generate_stream(
             body.content.strip(),
             retrieved_chunks_json,
+            conversation_history=stream_history,
         )
 
-        for chunk_text in stream_gen:
-            full_text_parts.append(chunk_text)
-            yield f"event: delta\ndata: {json.dumps({'text': chunk_text})}\n\n"
+        while True:
+            try:
+                chunk_text = next(stream_gen)
+                full_text_parts.append(chunk_text)
+                yield f"event: delta\ndata: {json.dumps({'text': chunk_text})}\n\n"
+            except StopIteration as stop:
+                gen_res = stop.value
+                break
 
         full_answer = "".join(full_text_parts)
+        is_degraded = bool(gen_res and getattr(gen_res, "degraded_mode", False))
+        degraded_err = getattr(gen_res, "error_message", None) if gen_res else None
+        is_refusal = bool(gen_res and getattr(gen_res, "is_refusal", False))
+
+        if is_degraded:
+            yield f"event: degraded\ndata: {json.dumps({'degraded_mode': True, 'error': degraded_err or 'LLM service temporarily unavailable'})}\n\n"
 
         # 3. Verify citations
-        claims = generator._extract_claims(full_answer)
+        claims = generator._extract_claims(full_answer, max_source_index=len(retrieved_chunks_json))
         verification = verify_claims_against_citations(claims, retrieved_chunks_json)
         citations_json = [c.to_dict() for c in verification.all_citations]
+        overall_status = (
+            "degraded"
+            if is_degraded
+            else ("insufficient_evidence" if is_refusal else verification.overall_status)
+        )
 
         total_ms = round((time.perf_counter() - total_start) * 1000.0, 2)
         latencies = {
             "retrieval_ms": retrieval_ms,
             "total_ms": total_ms,
         }
+        token_usage_meta: dict[str, Any] = {
+            "model": getattr(gen_res, "model", generator.model),
+            "original_query": original_query,
+            "rewritten_query": rewritten_query if did_rewrite else None,
+        }
+        if is_degraded:
+            token_usage_meta["degraded_mode"] = True
+            token_usage_meta["error_message"] = degraded_err
 
         # 4. Save messages to DB
         try:
@@ -412,11 +470,12 @@ def stream_message(
                 session_id=session.id,
                 role="assistant",
                 content=full_answer,
-                retrieval_query=body.content.strip(),
+                retrieval_query=retrieval_query,
                 retrieved_chunks=retrieved_chunks_json,
                 citations=citations_json,
-                verification_status=verification.overall_status,
+                verification_status=overall_status,
                 latencies=latencies,
+                token_usage=token_usage_meta,
             )
             db.add(user_msg)
             db.add(assistant_msg)
@@ -428,22 +487,23 @@ def stream_message(
             logger.exception("Failed to persist streaming chat messages: %s", err)
             assistant_msg_id = str(uuid.uuid4())
 
-        # Populate semantic cache
-        try:
-            ref_doc_ids = list({r["doc_id"] for r in retrieved_chunks_json if r.get("doc_id")})
-            cache.set(
-                query=body.content.strip(),
-                user_id=current_user.id,
-                answer=full_answer,
-                citations=citations_json,
-                referenced_doc_ids=ref_doc_ids,
-                verification_status=verification.overall_status,
-            )
-        except Exception as cache_err:
-            logger.warning("Failed to store streaming answer in cache: %s", cache_err)
+        # Populate semantic cache (only when not degraded)
+        if not is_degraded:
+            try:
+                ref_doc_ids = list({r["doc_id"] for r in retrieved_chunks_json if r.get("doc_id")})
+                cache.set(
+                    query=body.content.strip(),
+                    user_id=current_user.id,
+                    answer=full_answer,
+                    citations=citations_json,
+                    referenced_doc_ids=ref_doc_ids,
+                    verification_status=overall_status,
+                )
+            except Exception as cache_err:
+                logger.warning("Failed to store streaming answer in cache: %s", cache_err)
 
-        yield f"event: citations\ndata: {json.dumps({'citations': citations_json, 'status': verification.overall_status})}\n\n"
-        yield f"event: done\ndata: {json.dumps({'message_id': assistant_msg_id, 'latencies': latencies})}\n\n"
+        yield f"event: citations\ndata: {json.dumps({'citations': citations_json, 'status': overall_status})}\n\n"
+        yield f"event: done\ndata: {json.dumps({'message_id': assistant_msg_id, 'latencies': latencies, 'retrieval_query': retrieval_query, 'original_query': original_query, 'rewritten_query': rewritten_query if did_rewrite else None, 'degraded_mode': is_degraded})}\n\n"
 
     return StreamingResponse(
         event_stream(),
