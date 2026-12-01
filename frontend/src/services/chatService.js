@@ -1,4 +1,4 @@
-import apiClient, { BASE_URL, getStoredAccessToken } from "./apiClient.js";
+import apiClient, { BASE_URL, ensureFreshAccessToken } from "./apiClient.js";
 
 /**
  * List chat sessions belonging exclusively to the authenticated user.
@@ -65,7 +65,7 @@ export async function streamChatMessage({
   onError,
   signal,
 }) {
-  const token = getStoredAccessToken();
+  const token = await ensureFreshAccessToken();
   const headers = {
     "Content-Type": "application/json",
   };

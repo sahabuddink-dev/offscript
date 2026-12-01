@@ -23,25 +23,33 @@ export function setStoredTokens(accessToken, refreshToken) {
   if (refreshToken) localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
 }
 
+export function isTokenExpiredOrExpiring(token, skewSeconds = 30) {
+  if (!token) return true;
+  try {
+    const parts = token.split(".");
+    if (parts.length !== 3) return true;
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const json = decodeURIComponent(
+      atob(base64)
+        .split("")
+        .map((c) => "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2))
+        .join(""),
+    );
+    const payload = JSON.parse(json);
+    if (typeof payload.exp !== "number") return false;
+    return payload.exp * 1000 <= Date.now() + skewSeconds * 1000;
+  } catch {
+    return true;
+  }
+}
+
 export function clearStoredAuth() {
   localStorage.removeItem(TOKEN_STORAGE_KEY);
   localStorage.removeItem(REFRESH_TOKEN_KEY);
   localStorage.removeItem(USER_STORAGE_KEY);
 }
 
-// Request interceptor: attach Bearer token
-apiClient.interceptors.request.use(
-  (config) => {
-    const token = getStoredAccessToken();
-    if (token && !config.headers.Authorization) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
-  },
-  (error) => Promise.reject(error),
-);
-
-// Response interceptor: handle token refresh on 401
+// Response/proactive refresh coordination
 let isRefreshing = false;
 let failedQueue = [];
 
@@ -56,6 +64,71 @@ const processQueue = (error, token = null) => {
   failedQueue = [];
 };
 
+async function refreshAccessTokenSingleFlight() {
+  if (isRefreshing) {
+    return new Promise((resolve, reject) => {
+      failedQueue.push({ resolve, reject });
+    });
+  }
+
+  const refreshToken = getStoredRefreshToken();
+  if (!refreshToken) {
+    clearStoredAuth();
+    window.dispatchEvent(new CustomEvent("offscript-auth-expired"));
+    throw new Error("Session expired");
+  }
+
+  isRefreshing = true;
+  try {
+    const { data } = await axios.post(`${BASE_URL}/api/auth/refresh`, {
+      refresh_token: refreshToken,
+    });
+    setStoredTokens(data.access_token, data.refresh_token);
+    apiClient.defaults.headers.common.Authorization = `Bearer ${data.access_token}`;
+    processQueue(null, data.access_token);
+    return data.access_token;
+  } catch (refreshError) {
+    processQueue(refreshError, null);
+    clearStoredAuth();
+    window.dispatchEvent(new CustomEvent("offscript-auth-expired"));
+    throw refreshError;
+  } finally {
+    isRefreshing = false;
+  }
+}
+
+export async function ensureFreshAccessToken() {
+  const token = getStoredAccessToken();
+  if (token && !isTokenExpiredOrExpiring(token)) {
+    return token;
+  }
+  if (getStoredRefreshToken()) {
+    try {
+      return await refreshAccessTokenSingleFlight();
+    } catch {
+      return getStoredAccessToken();
+    }
+  }
+  return token;
+}
+
+// Request interceptor: proactively refresh expired access token & attach Bearer token
+apiClient.interceptors.request.use(
+  async (config) => {
+    const isAuthUrl =
+      config.url?.includes("/api/auth/login") ||
+      config.url?.includes("/api/auth/register") ||
+      config.url?.includes("/api/auth/refresh");
+
+    const token = isAuthUrl ? getStoredAccessToken() : await ensureFreshAccessToken();
+    if (token && !config.headers.Authorization) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+    return config;
+  },
+  (error) => Promise.reject(error),
+);
+
 apiClient.interceptors.response.use(
   (response) => response,
   async (error) => {
@@ -68,46 +141,13 @@ apiClient.interceptors.response.use(
       originalRequest.url?.includes("/api/auth/refresh");
 
     if (error.response?.status === 401 && !originalRequest._retry && !isAuthUrl) {
-      if (isRefreshing) {
-        return new Promise((resolve, reject) => {
-          failedQueue.push({ resolve, reject });
-        })
-          .then((token) => {
-            originalRequest.headers.Authorization = `Bearer ${token}`;
-            return apiClient(originalRequest);
-          })
-          .catch((err) => Promise.reject(err));
-      }
-
       originalRequest._retry = true;
-      isRefreshing = true;
-
-      const refreshToken = getStoredRefreshToken();
-      if (!refreshToken) {
-        clearStoredAuth();
-        window.dispatchEvent(new CustomEvent("offscript-auth-expired"));
-        isRefreshing = false;
-        return Promise.reject(error);
-      }
-
       try {
-        const { data } = await axios.post(`${BASE_URL}/api/auth/refresh`, {
-          refresh_token: refreshToken,
-        });
-
-        setStoredTokens(data.access_token, data.refresh_token);
-        apiClient.defaults.headers.common.Authorization = `Bearer ${data.access_token}`;
-        originalRequest.headers.Authorization = `Bearer ${data.access_token}`;
-
-        processQueue(null, data.access_token);
+        const token = await refreshAccessTokenSingleFlight();
+        originalRequest.headers.Authorization = `Bearer ${token}`;
         return apiClient(originalRequest);
       } catch (refreshError) {
-        processQueue(refreshError, null);
-        clearStoredAuth();
-        window.dispatchEvent(new CustomEvent("offscript-auth-expired"));
         return Promise.reject(refreshError);
-      } finally {
-        isRefreshing = false;
       }
     }
 
