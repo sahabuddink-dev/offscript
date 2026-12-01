@@ -29,6 +29,7 @@ from app.services.evaluation.metrics import (
     compute_faithfulness,
     compute_mrr,
     compute_ndcg_at_k,
+    compute_number_exact_match,
     compute_recall_at_k,
     compute_refusal_accuracy,
 )
@@ -122,6 +123,8 @@ def run_golden_evaluation(
     limit: int | None = None,
     sleep_between_calls: float = 0.2,
     judge_mode: str = "intent",
+    replay: bool = False,
+    max_rpm: int = 30,
 ) -> dict[str, Any]:
     questions = load_golden_questions(golden_path)
     if limit is not None:
@@ -133,7 +136,7 @@ def run_golden_evaluation(
     )
 
     retriever = HybridRetriever()
-    generator = GeminiGenerator()
+    generator = GeminiGenerator(disk_cache=True, replay_only=replay, max_rpm=max_rpm)
 
     per_question: list[dict[str, Any]] = []
     stage_latencies: dict[str, list[float]] = {
@@ -248,6 +251,11 @@ def run_golden_evaluation(
                 else compute_faithfulness(claims_dicts, evidence_texts)
             )
             correctness = compute_answer_correctness(gen_res.answer, q.reference_answer)
+            num_em = (
+                compute_number_exact_match(gen_res.answer, q.reference_answer)
+                if q.is_answerable
+                else None
+            )
             refusal_acc = compute_refusal_accuracy(gen_res.is_refusal, not q.is_answerable)
 
             completeness_score: float | None = None
@@ -271,6 +279,7 @@ def run_golden_evaluation(
                     "is_refusal": gen_res.is_refusal,
                     "answerability": gen_res.answerability,
                     "verification_status": verification.overall_status,
+                    "expected_doc": q.expected_doc or "Unanswerable / Cross-Doc",
                     "expected_doc_id": q.expected_doc_id,
                     "expected_pages": q.expected_pages,
                     "top_retrieved_pages": retrieved_page_keys[:5],
@@ -285,6 +294,7 @@ def run_golden_evaluation(
                     "citation_recall": cite_metrics["recall"],
                     "faithfulness": faithfulness,
                     "answer_correctness": correctness,
+                    "number_exact_match": num_em,
                     "answer_completeness": completeness_score,
                     "refusal_accuracy": refusal_acc,
                     "retrieval_ms": lats.total_ms,
@@ -331,6 +341,46 @@ def run_golden_evaluation(
         else None
     )
 
+    # Per-file metrics summary + comparison against phase3.json if present
+    by_doc: dict[str, list[dict[str, Any]]] = {}
+    for r in per_question:
+        doc_lbl = r.get("expected_doc") or "Unanswerable / Cross-Doc"
+        by_doc.setdefault(doc_lbl, []).append(r)
+
+    per_file_metrics: dict[str, dict[str, Any]] = {}
+    for doc_lbl, rows_doc in sorted(by_doc.items()):
+        nd = len(rows_doc) or 1
+        num_rows = [r["number_exact_match"] for r in rows_doc if r.get("number_exact_match") is not None]
+        per_file_metrics[doc_lbl] = {
+            "count": len(rows_doc),
+            "recall_at_5": round(sum(r["recall_at_5"] for r in rows_doc) / nd, 4),
+            "mrr": round(sum(r["mrr"] for r in rows_doc) / nd, 4),
+            "number_exact_match": round(sum(num_rows) / len(num_rows), 4) if num_rows else None,
+            "refusal_accuracy": round(sum(r["refusal_accuracy"] for r in rows_doc) / nd, 4),
+        }
+
+    phase3_ref = None
+    phase3_subset_cur = None
+    phase3_path = report_dir / "phase3.json"
+    if phase3_path.is_file():
+        try:
+            phase3_data = json.loads(phase3_path.read_text(encoding="utf-8"))
+            phase3_ref = phase3_data.get("metrics_all")
+            p3_ids = {r["id"] for r in phase3_data.get("results", []) if "id" in r}
+            if p3_ids:
+                sub = [r for r in per_question if r["id"] in p3_ids]
+                if sub:
+                    ns = len(sub)
+                    phase3_subset_cur = {
+                        "count": ns,
+                        "recall_at_5": round(sum(r["recall_at_5"] for r in sub) / ns, 4),
+                        "mrr": round(sum(r["mrr"] for r in sub) / ns, 4),
+                        "refusal_accuracy": round(sum(r["refusal_accuracy"] for r in sub) / ns, 4),
+                    }
+        except Exception:
+            phase3_ref = None
+
+    num_all = [r["number_exact_match"] for r in answerable_rows if r.get("number_exact_match") is not None]
     summary = {
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "label": output_prefix,
@@ -342,6 +392,10 @@ def run_golden_evaluation(
         "intent_questions_judged": len(intent_rows),
         "intent_answer_completeness": intent_completeness,
         "answer_completeness_judged": judged_completeness,
+        "number_exact_match": round(sum(num_all) / len(num_all), 4) if num_all else None,
+        "per_file_metrics": per_file_metrics,
+        "phase3_baseline": phase3_ref,
+        "phase3_matched_subset": phase3_subset_cur,
         "metrics_all": {
             "recall_at_3": round(sum(r["recall_at_3"] for r in per_question) / n, 4),
             "recall_at_5": round(sum(r["recall_at_5"] for r in per_question) / n, 4),
@@ -401,14 +455,34 @@ def run_golden_evaluation(
         f"| **Faithfulness** | {m_all['faithfulness']:.4f} | {m_ans['faithfulness']:.4f} |",
         f"| **Answer Correctness (F1)** | {m_all['answer_correctness']:.4f} | {m_ans['answer_correctness']:.4f} |",
         f"| **Refusal Accuracy** | {m_all['refusal_accuracy']:.4f} | — |",
+        f"| **Number Exact-Match** | {summary['number_exact_match'] if summary['number_exact_match'] is not None else '—'} | — |",
         f"| **Answer Completeness (Gemini Judge, Intent)** | {intent_completeness if intent_completeness is not None else '—'} | — |",
         f"| **Answer Completeness (Gemini Judge, All Judged)** | {judged_completeness if judged_completeness is not None else '—'} | — |",
         "",
-        "## Per-Stage Latency (ms)",
+        "## Per-File Metrics Table",
         "",
-        "| Stage | p50 (ms) | p95 (ms) | Mean (ms) |",
-        "|---|---:|---:|---:|",
+        "| File | Questions | Recall@5 | MRR | Number Exact-Match | Refusal Acc |",
+        "|---|---:|---:|---:|---:|---:|",
     ]
+    for doc_lbl, pm in per_file_metrics.items():
+        nem_str = f"{pm['number_exact_match']:.4f}" if pm["number_exact_match"] is not None else "—"
+        md_lines.append(
+            f"| {doc_lbl} | {pm['count']} | {pm['recall_at_5']:.4f} | {pm['mrr']:.4f} | {nem_str} | {pm['refusal_accuracy']:.4f} |"
+        )
+    if phase3_ref:
+        cmp_vals = phase3_subset_cur or m_all
+        n_cmp = cmp_vals.get("count", len(per_question)) if phase3_subset_cur else len(per_question)
+        md_lines.extend(
+            [
+                "",
+                f"## Comparison vs `reports/evaluations/phase3.json` ({n_cmp} matched legacy questions)",
+                "",
+                f"- `phase3` Recall@5: `{phase3_ref.get('recall_at_5')}` -> current `{cmp_vals['recall_at_5']}`",
+                f"- `phase3` MRR: `{phase3_ref.get('mrr')}` -> current `{cmp_vals['mrr']}`",
+                f"- `phase3` Refusal Accuracy: `{phase3_ref.get('refusal_accuracy')}` -> current `{cmp_vals['refusal_accuracy']}`",
+            ]
+        )
+    md_lines.extend(["", "## Per-Stage Latency (ms)", "", "| Stage | p50 (ms) | p95 (ms) | Mean (ms) |", "|---|---:|---:|---:|"])
     for stage, stats in latency_summary.items():
         md_lines.append(
             f"| `{stage}` | {stats['p50_ms']:.2f} | {stats['p95_ms']:.2f} | {stats['mean_ms']:.2f} |"
@@ -428,10 +502,14 @@ if __name__ == "__main__":
     parser.add_argument("--golden-path", default=str(DEFAULT_GOLDEN_PATH))
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--judge-mode", choices=["intent", "all", "none"], default="intent")
+    parser.add_argument("--replay", action="store_true", help="Replay Gemini responses from disk cache only (0 API calls)")
+    parser.add_argument("--max-rpm", type=int, default=30, help="Max Gemini requests per minute")
     args = parser.parse_args()
     run_golden_evaluation(
         golden_path=Path(args.golden_path),
         output_prefix=args.output_prefix,
         limit=args.limit,
         judge_mode=args.judge_mode,
+        replay=args.replay,
+        max_rpm=args.max_rpm,
     )

@@ -1,12 +1,16 @@
 """Gemini generation service for enterprise grounded document Q&A."""
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
 import re
+import threading
 import time
+from collections import deque
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Generator
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -15,6 +19,11 @@ from app.core.config import GEMINI_MODEL, get_gemini_model
 from app.services.citations.resolver import parse_citation_indices
 
 logger = logging.getLogger(__name__)
+
+_REPO_ROOT = Path(__file__).resolve().parents[4]
+_LLM_CACHE_DIR = _REPO_ROOT / "reports" / "llm_cache"
+_RPM_LOCK = threading.Lock()
+_RPM_TIMESTAMPS: deque[float] = deque()
 
 DEFAULT_GEMINI_MODEL: str = GEMINI_MODEL
 
@@ -155,6 +164,9 @@ class GeminiGenerator:
         timeout_seconds: float = 30.0,
         temperature: float = 0.1,
         max_retries: int = 2,
+        disk_cache: bool | None = None,
+        replay_only: bool = False,
+        max_rpm: int | None = None,
     ) -> None:
         raw_key = api_key if api_key is not None else os.getenv("GEMINI_API_KEY")
         self.api_key = raw_key.strip() if raw_key else None
@@ -162,6 +174,59 @@ class GeminiGenerator:
         self.timeout_seconds = timeout_seconds
         self.temperature = temperature
         self.max_retries = max_retries
+        if disk_cache is None:
+            env_cache = os.getenv("GEMINI_DISK_CACHE", "").strip().lower() in ("1", "true", "yes")
+            self.disk_cache = env_cache or replay_only
+        else:
+            self.disk_cache = bool(disk_cache)
+        self.replay_only = bool(replay_only)
+        rpm_env = os.getenv("GEMINI_MAX_RPM", "").strip()
+        self.max_rpm = max_rpm if max_rpm is not None else (int(rpm_env) if rpm_env.isdigit() else 0)
+
+    def _cache_file(self, cache_key_str: str) -> Path:
+        digest = hashlib.sha256(f"{self.model}::{cache_key_str}".encode("utf-8")).hexdigest()[:24]
+        return _LLM_CACHE_DIR / f"gemini_{digest}.json"
+
+    def _read_disk_cache(self, cache_key_str: str) -> str | None:
+        if not self.disk_cache:
+            return None
+        path = self._cache_file(cache_key_str)
+        if not path.is_file():
+            return None
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            val = data.get("text")
+            return str(val) if val is not None else None
+        except Exception:
+            return None
+
+    def _write_disk_cache(self, cache_key_str: str, text: str) -> None:
+        if not self.disk_cache or not text:
+            return
+        try:
+            _LLM_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+            self._cache_file(cache_key_str).write_text(
+                json.dumps({"model": self.model, "text": text}, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+        except Exception:
+            pass
+
+    def _throttle_rpm(self) -> None:
+        if self.max_rpm <= 0:
+            return
+        with _RPM_LOCK:
+            now = time.monotonic()
+            while _RPM_TIMESTAMPS and now - _RPM_TIMESTAMPS[0] >= 60.0:
+                _RPM_TIMESTAMPS.popleft()
+            if len(_RPM_TIMESTAMPS) >= self.max_rpm:
+                wait_s = 60.0 - (now - _RPM_TIMESTAMPS[0]) + 0.05
+                if wait_s > 0:
+                    time.sleep(wait_s)
+                now = time.monotonic()
+                while _RPM_TIMESTAMPS and now - _RPM_TIMESTAMPS[0] >= 60.0:
+                    _RPM_TIMESTAMPS.popleft()
+            _RPM_TIMESTAMPS.append(time.monotonic())
 
     def _format_prompt(
         self,
@@ -299,6 +364,15 @@ class GeminiGenerator:
             f"Reference answer: {reference_answer}\n"
             f"Candidate answer: {predicted_answer}\n"
         )
+        cache_key = f"judge::{prompt}"
+        cached = self._read_disk_cache(cache_key)
+        if cached is not None:
+            m = re.search(r"([01](?:\.\d+)?)", cached)
+            if m:
+                return round(max(0.0, min(1.0, float(m.group(1)))), 4)
+        if self.replay_only:
+            return None
+
         url = (
             f"https://generativelanguage.googleapis.com/v1beta/models/"
             f"{self.model}:generateContent"
@@ -318,9 +392,11 @@ class GeminiGenerator:
                 method="POST",
             )
             try:
+                self._throttle_rpm()
                 with urlopen(req, timeout=15.0) as resp:
                     data = json.loads(resp.read().decode("utf-8"))
                 raw = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+                self._write_disk_cache(cache_key, raw)
                 m = re.search(r"([01](?:\.\d+)?)", raw)
                 if m:
                     return round(max(0.0, min(1.0, float(m.group(1)))), 4)
@@ -418,53 +494,64 @@ class GeminiGenerator:
             return self._local_fallback_generation(query, sources)
 
         prompt = self._format_prompt(query, sources, conversation_history)
-        url = (
-            f"https://generativelanguage.googleapis.com/v1beta/models/"
-            f"{self.model}:generateContent"
-        )
-        payload = {
-            "system_instruction": {"parts": [{"text": SYSTEM_INSTRUCTION}]},
-            "contents": [{"parts": [{"text": prompt}]}],
-            "generationConfig": {
-                "temperature": self.temperature,
-                "maxOutputTokens": 2048,
-            },
-        }
-
-        last_err: Exception | None = None
-        answer_text = ""
-        for attempt in range(self.max_retries + 1):
-            req = Request(
-                url,
-                data=json.dumps(payload).encode("utf-8"),
-                headers={
-                    "Content-Type": "application/json",
-                    "x-goog-api-key": self.api_key,
-                },
-                method="POST",
+        cache_key = f"generate::{SYSTEM_INSTRUCTION}\n{prompt}"
+        cached_answer = self._read_disk_cache(cache_key)
+        if cached_answer is not None:
+            answer_text = cached_answer
+            last_err: Exception | None = None
+        elif self.replay_only:
+            last_err = RuntimeError("Replay mode enabled and cached Gemini response missing.")
+            answer_text = ""
+        else:
+            url = (
+                f"https://generativelanguage.googleapis.com/v1beta/models/"
+                f"{self.model}:generateContent"
             )
-            try:
-                with urlopen(req, timeout=self.timeout_seconds) as resp:
-                    data = json.loads(resp.read().decode("utf-8"))
-                answer_text = data["candidates"][0]["content"]["parts"][0]["text"].strip()
-                last_err = None
-                break
-            except HTTPError as err:
-                last_err = err
-                if err.code in (429, 500, 502, 503, 504) and attempt < self.max_retries:
-                    backoff = 0.5 * (3 ** attempt)
-                    logger.warning("Gemini HTTP %s (attempt %d/%d); retrying in %.1fs", err.code, attempt + 1, self.max_retries + 1, backoff)
-                    time.sleep(backoff)
-                    continue
-                break
-            except (URLError, TimeoutError, KeyError, IndexError, json.JSONDecodeError, OSError) as err:
-                last_err = err
-                if attempt < self.max_retries:
-                    backoff = 0.5 * (3 ** attempt)
-                    logger.warning("Gemini error (%s) (attempt %d/%d); retrying in %.1fs", err, attempt + 1, self.max_retries + 1, backoff)
-                    time.sleep(backoff)
-                    continue
-                break
+            payload = {
+                "system_instruction": {"parts": [{"text": SYSTEM_INSTRUCTION}]},
+                "contents": [{"parts": [{"text": prompt}]}],
+                "generationConfig": {
+                    "temperature": self.temperature,
+                    "maxOutputTokens": 2048,
+                },
+            }
+
+            last_err = None
+            answer_text = ""
+            for attempt in range(self.max_retries + 1):
+                req = Request(
+                    url,
+                    data=json.dumps(payload).encode("utf-8"),
+                    headers={
+                        "Content-Type": "application/json",
+                        "x-goog-api-key": self.api_key,
+                    },
+                    method="POST",
+                )
+                try:
+                    self._throttle_rpm()
+                    with urlopen(req, timeout=self.timeout_seconds) as resp:
+                        data = json.loads(resp.read().decode("utf-8"))
+                    answer_text = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+                    self._write_disk_cache(cache_key, answer_text)
+                    last_err = None
+                    break
+                except HTTPError as err:
+                    last_err = err
+                    if err.code in (429, 500, 502, 503, 504) and attempt < self.max_retries:
+                        backoff = 0.5 * (3 ** attempt)
+                        logger.warning("Gemini HTTP %s (attempt %d/%d); retrying in %.1fs", err.code, attempt + 1, self.max_retries + 1, backoff)
+                        time.sleep(backoff)
+                        continue
+                    break
+                except (URLError, TimeoutError, KeyError, IndexError, json.JSONDecodeError, OSError) as err:
+                    last_err = err
+                    if attempt < self.max_retries:
+                        backoff = 0.5 * (3 ** attempt)
+                        logger.warning("Gemini error (%s) (attempt %d/%d); retrying in %.1fs", err, attempt + 1, self.max_retries + 1, backoff)
+                        time.sleep(backoff)
+                        continue
+                    break
 
         if last_err is not None:
             latency_ms = round((time.perf_counter() - t_start) * 1000.0, 2)

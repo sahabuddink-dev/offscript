@@ -25,7 +25,8 @@ class GoldenEvalTests(unittest.TestCase):
         for q in answerable:
             self.assertTrue(q.expected_doc)
             self.assertTrue(q.expected_doc_id)
-            self.assertTrue(len(q.expected_pages) >= 1)
+            if (q.expected_doc or "").lower().endswith((".pdf", ".pptx")):
+                self.assertTrue(len(q.expected_pages) >= 1, f"Missing expected_pages for {q.id}")
             self.assertTrue(q.reference_answer.strip())
 
     def test_percentile_calculation(self):
