@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.models import Chunk, Document
 
 _ENGLISH_CONFIG = literal_column("'english'")
+_SIMPLE_CONFIG = literal_column("'simple'")
 
 
 @dataclass(frozen=True)
@@ -32,7 +33,7 @@ def search_chunks_sparse(
     allowed_document_ids: Sequence[uuid.UUID],
     limit: int = 10,
 ) -> list[SparseSearchResult]:
-    """Search PostgreSQL chunk text; authorization scope must come from the caller."""
+    """Search PostgreSQL chunk text via hybrid simple+english tsvector; authorization scope comes from caller."""
     if not query.strip():
         raise ValueError("Search query cannot be empty.")
     if limit < 1:
@@ -42,8 +43,17 @@ def search_chunks_sparse(
 
     document_ids = tuple(dict.fromkeys(allowed_document_ids))
     text_vector = func.to_tsvector(_ENGLISH_CONFIG, Chunk.text)
-    text_query = func.websearch_to_tsquery(_ENGLISH_CONFIG, query)
-    score = func.ts_rank_cd(text_vector, text_query).label("score")
+    fallback_vector = func.to_tsvector(_SIMPLE_CONFIG, Chunk.text).op("||")(text_vector)
+    tsv_vector = func.coalesce(Chunk.tsv, fallback_vector)
+
+    eng_query = func.websearch_to_tsquery(_ENGLISH_CONFIG, query)
+    simple_query = func.websearch_to_tsquery(_SIMPLE_CONFIG, query)
+
+    # Combine English rank (preserves existing GIN expression rank) with exact 'simple' rank on aliased tsv
+    score = (
+        func.ts_rank_cd(text_vector, eng_query)
+        + func.ts_rank_cd(tsv_vector, simple_query)
+    ).label("score")
 
     statement = (
         select(Chunk, score)
@@ -52,7 +62,7 @@ def search_chunks_sparse(
             Chunk.doc_id.in_(document_ids),
             Chunk.is_parent.is_(False),
             Document.status != "deleted",
-            text_vector.bool_op("@@")(text_query),
+            (tsv_vector.bool_op("@@")(eng_query)) | (tsv_vector.bool_op("@@")(simple_query)),
         )
         .order_by(score.desc(), Chunk.id)
         .limit(limit)

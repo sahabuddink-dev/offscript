@@ -58,7 +58,7 @@ class Chunk(Base):
         ARRAY(UUID(as_uuid=True)),
         nullable=True,
     )
-    strategy: Mapped[str] = mapped_column(String(80), nullable=False, default="hierarchical_v2")
+    strategy: Mapped[str] = mapped_column(String(80), nullable=False, default="hierarchical_v3")
     parent_chunk_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
         ForeignKey("document_chunks.id", ondelete="SET NULL"),

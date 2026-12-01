@@ -21,7 +21,7 @@ def get_semantic_cache_max_entries_per_user() -> int:
 
 
 def get_chunking_strategy() -> str:
-    return (os.getenv("CHUNKING_STRATEGY") or "hierarchical_v2").strip()
+    return (os.getenv("CHUNKING_STRATEGY") or "hierarchical_v3").strip()
 
 
 def get_min_rerank_score() -> float:

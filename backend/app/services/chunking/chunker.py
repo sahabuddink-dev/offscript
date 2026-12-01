@@ -1,4 +1,4 @@
-"""Hierarchical, sentence-aware, token-counted chunker (hierarchical_v2)."""
+"""Hierarchical, sentence-aware, token-counted chunker (hierarchical_v3)."""
 from __future__ import annotations
 
 import hashlib
@@ -7,15 +7,13 @@ import uuid
 from collections.abc import Sequence
 from typing import Any
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import CHUNKING_STRATEGY
 from app.models import Chunk, Document, DocumentContent
-from app.services.document_processing.cleaner import (
-    BULLET_GLYPHS,
-    clean_extracted_text,
-)
+from app.services.chunking.aliases import build_aliased_text, expand_search_aliases
+from app.services.document_processing.cleaner import clean_extracted_text
 
 STRATEGY_NAME = CHUNKING_STRATEGY
 
@@ -28,6 +26,8 @@ MIN_QUALITY_TOKENS = 20
 MAX_NOISE_RATIO = 0.45
 
 MAX_TABLE_ROWS_PER_CHUNK = 8
+MAX_ATOMIC_XLSX_ROWS = 60
+XLSX_ROW_GROUP_SIZE = 25
 
 _TOKENIZER: Any = None
 _TOKENIZER_LOADED = False
@@ -109,9 +109,9 @@ def _extract_text_from_item(item: DocumentContent) -> str:
     if ctype in ("code", "figure"):
         raw = content.get("text") or content.get("description") or content.get("reference") or ""
         return clean_extracted_text(str(raw), preserve_line_breaks=True)
-    if "text" in content:
+    if "text" in content and content["text"]:
         return clean_extracted_text(str(content["text"]))
-    if "description" in content:
+    if "description" in content and content["description"]:
         return clean_extracted_text(str(content["description"]))
     if "cells" in content and isinstance(content["cells"], list):
         return " | ".join(_safe_text(cell) for cell in content["cells"] if _safe_text(cell))
@@ -121,7 +121,7 @@ def _extract_text_from_item(item: DocumentContent) -> str:
 
 
 def _flatten_table_rows(table_content: dict[str, Any]) -> tuple[list[str], list[list[str]]]:
-    raw_headers = table_content.get("headers") or []
+    raw_headers = table_content.get("header_hierarchy") or table_content.get("headers") or []
     headers = [_safe_text(h) for h in raw_headers]
     raw_rows = table_content.get("rows") or []
     rows: list[list[str]] = []
@@ -133,9 +133,16 @@ def _flatten_table_rows(table_content: dict[str, Any]) -> tuple[list[str], list[
     return headers, rows
 
 
-def _format_table_text(headers: list[str], rows: list[list[str]]) -> str:
+def _format_table_text(
+    headers: list[str],
+    rows: list[list[str]],
+    *,
+    caption: str = "",
+) -> str:
     """Format table into a plain-text linearised representation good for both FTS and LLMs."""
     lines: list[str] = []
+    if caption:
+        lines.append(caption.strip())
     clean_headers = [h for h in headers if h]
     if clean_headers:
         lines.append(" | ".join(clean_headers))
@@ -159,7 +166,6 @@ def split_sentences(text: str) -> list[str]:
     """Split prose into whole sentences without breaking common abbreviations or decimals."""
     if not text or not text.strip():
         return []
-    # Protect common abbreviations (e.g., i.e., etc., vs., Dr., Mr., Ms., Fig.)
     protected = text
     abbrevs = ["e.g.", "i.e.", "etc.", "vs.", "Dr.", "Mr.", "Mrs.", "Ms.", "Prof.", "Fig.", "No."]
     placeholders: dict[str, str] = {}
@@ -169,10 +175,7 @@ def split_sentences(text: str) -> list[str]:
             placeholders[token] = abbr
             protected = protected.replace(abbr, token)
 
-    # Protect numbered list prefixes at start of text like "1. Definition" -> keep attached
     protected = re.sub(r"^(\d+)\.\s+", r"\1__DOT__ ", protected)
-
-    # Split on sentence-ending punctuation followed by whitespace + capital/digit/quote
     parts = re.split(r"(?<=[.!?])\s+(?=[A-Z0-9\"'(\[])", protected)
 
     sentences: list[str] = []
@@ -205,9 +208,36 @@ def _split_oversized_sentence(sentence: str, max_tokens: int) -> list[str]:
     return pieces
 
 
-def _build_embed_text(document_title: str, section_path: str, chunk_text: str) -> str:
+def _format_location_tag(items: Sequence[DocumentContent]) -> str:
+    pages = sorted({it.page_number for it in items if getattr(it, "page_number", None) is not None})
+    if pages:
+        return f"Page {pages[0]}" if len(pages) == 1 else f"Pages {pages[0]}-{pages[-1]}"
+    slides = sorted({it.slide_number for it in items if getattr(it, "slide_number", None) is not None})
+    if slides:
+        return f"Slide {slides[0]}" if len(slides) == 1 else f"Slides {slides[0]}-{slides[-1]}"
+    sheets = list(dict.fromkeys(it.sheet_name for it in items if getattr(it, "sheet_name", None)))
+    cells = [it.cell_reference for it in items if getattr(it, "cell_reference", None)]
+    if sheets:
+        return f"Sheet {sheets[0]}" + (f" {cells[0]}" if len(cells) == 1 else "")
+    return ""
+
+
+def _build_embed_text(
+    document_title: str,
+    section_path: str,
+    chunk_text: str,
+    *,
+    location_tag: str = "",
+    strategy_name: str = STRATEGY_NAME,
+    extra_aliases: list[str] | None = None,
+) -> str:
     clean_title = (document_title or "Document").strip()
     clean_path = (section_path or "root").strip()
+    if strategy_name == "hierarchical_v3":
+        loc_part = f" [{location_tag}]" if location_tag else ""
+        header = f"Doc: {clean_title} > {clean_path}{loc_part}"
+        body = build_aliased_text(chunk_text.strip(), extra_aliases=extra_aliases)
+        return f"{header}\n{body}"
     return f"Document: {clean_title} > {clean_path}\n{chunk_text.strip()}"
 
 
@@ -256,7 +286,10 @@ def _emit_table_chunks(
     strategy_name: str,
 ) -> list[dict[str, Any]]:
     content = item.content if isinstance(item.content, dict) else {}
+    caption = clean_extracted_text(str(content.get("caption") or "")) if strategy_name == "hierarchical_v3" else ""
     headers, rows = _flatten_table_rows(content)
+    loc_tag = _format_location_tag([item])
+
     if not headers and not rows:
         raw_text = _extract_text_from_item(item)
         if not raw_text:
@@ -264,7 +297,7 @@ def _emit_table_chunks(
         return [
             _make_chunk_dict(
                 text=raw_text,
-                embed_text=_build_embed_text(document_title, section_path, raw_text),
+                embed_text=_build_embed_text(document_title, section_path, raw_text, location_tag=loc_tag, strategy_name=strategy_name),
                 section_path=section_path,
                 heading_level=heading_level,
                 content_type="table",
@@ -273,13 +306,12 @@ def _emit_table_chunks(
             )
         ]
 
-    # Check if whole table fits atomically
-    full_text = _format_table_text(headers, rows)
+    full_text = _format_table_text(headers, rows, caption=caption)
     if len(rows) <= MAX_TABLE_ROWS_PER_CHUNK and count_real_tokens(full_text) <= MAX_REAL_TOKENS:
         return [
             _make_chunk_dict(
                 text=full_text,
-                embed_text=_build_embed_text(document_title, section_path, full_text),
+                embed_text=_build_embed_text(document_title, section_path, full_text, location_tag=loc_tag, strategy_name=strategy_name),
                 section_path=section_path,
                 heading_level=heading_level,
                 content_type="table",
@@ -291,16 +323,16 @@ def _emit_table_chunks(
     chunks: list[dict[str, Any]] = []
     batch: list[list[str]] = []
     for row in rows:
-        candidate = _format_table_text(headers, batch + [row])
+        candidate = _format_table_text(headers, batch + [row], caption=caption)
         if batch and (
             len(batch) >= MAX_TABLE_ROWS_PER_CHUNK
             or count_real_tokens(candidate) > MAX_REAL_TOKENS
         ):
-            table_text = _format_table_text(headers, batch)
+            table_text = _format_table_text(headers, batch, caption=caption)
             chunks.append(
                 _make_chunk_dict(
                     text=table_text,
-                    embed_text=_build_embed_text(document_title, section_path, table_text),
+                    embed_text=_build_embed_text(document_title, section_path, table_text, location_tag=loc_tag, strategy_name=strategy_name),
                     section_path=section_path,
                     heading_level=heading_level,
                     content_type="table",
@@ -313,11 +345,11 @@ def _emit_table_chunks(
             batch.append(row)
 
     if batch:
-        table_text = _format_table_text(headers, batch)
+        table_text = _format_table_text(headers, batch, caption=caption)
         chunks.append(
             _make_chunk_dict(
                 text=table_text,
-                embed_text=_build_embed_text(document_title, section_path, table_text),
+                embed_text=_build_embed_text(document_title, section_path, table_text, location_tag=loc_tag, strategy_name=strategy_name),
                 section_path=section_path,
                 heading_level=heading_level,
                 content_type="table",
@@ -336,26 +368,34 @@ def _emit_prose_and_list_chunks(
     heading_level: int | None,
     strategy_name: str,
 ) -> list[dict[str, Any]]:
-    """Pack sentences and list items within a single section without cutting mid-sentence."""
+    """Pack sentences, inline equations, and list items within a single section."""
     if not unit_items:
         return []
 
-    # Build atomic sentence/list-item records: (text, item, is_list_item)
-    atoms: list[tuple[str, DocumentContent, bool]] = []
+    # Collect atomic records: (text, item, is_list_item, extra_aliases, keep_short)
+    atoms: list[tuple[str, DocumentContent, bool, list[str], bool]] = []
     for item, raw_text in unit_items:
         ctype = (item.content_type or "").lower()
+        content_dict = item.content if isinstance(item.content, dict) else {}
+        extra_aliases: list[str] = []
+        if content_dict.get("plain_text_alias"):
+            alias_str = str(content_dict["plain_text_alias"])
+            extra_aliases.append(alias_str)
+            extra_aliases.extend(expand_search_aliases(alias_str))
+
         if ctype == "list_item":
             for piece in _split_oversized_sentence(raw_text, MAX_REAL_TOKENS):
-                atoms.append((piece, item, True))
+                atoms.append((piece, item, True, extra_aliases, True))
+        elif ctype == "equation":
+            atoms.append((raw_text, item, False, extra_aliases, True))
         else:
             for sent in split_sentences(raw_text):
                 for piece in _split_oversized_sentence(sent, MAX_REAL_TOKENS):
-                    atoms.append((piece, item, False))
+                    atoms.append((piece, item, False, extra_aliases, ctype == "caption"))
 
     if not atoms:
         return []
 
-    # Detect if first non-list atom is a lead-in sentence ending with ':' before list items
     lead_in: str | None = None
     if len(atoms) >= 2 and not atoms[0][2] and atoms[1][2] and atoms[0][0].rstrip().endswith(":"):
         lead_in = atoms[0][0]
@@ -363,8 +403,7 @@ def _emit_prose_and_list_chunks(
     chunks: list[dict[str, Any]] = []
     idx = 0
     while idx < len(atoms):
-        selected: list[tuple[str, DocumentContent, bool]] = []
-        # If continuing a split list after lead-in, prepend lead_in context
+        selected: list[tuple[str, DocumentContent, bool, list[str], bool]] = []
         prefix_text = ""
         if lead_in and idx > 0 and atoms[idx][2] and lead_in not in atoms[idx][0]:
             prefix_text = lead_in + " "
@@ -382,27 +421,39 @@ def _emit_prose_and_list_chunks(
 
         chunk_text = (prefix_text + " ".join(a[0] for a in selected)).strip()
         chunk_items = list(dict.fromkeys(a[1] for a in selected))
+        all_aliases = [ex for a in selected for ex in a[3]]
         has_list = any(a[2] for a in selected)
-        chunks.append(
-            _make_chunk_dict(
-                text=chunk_text,
-                embed_text=_build_embed_text(document_title, section_path, chunk_text),
-                section_path=section_path,
-                heading_level=heading_level,
-                content_type="list" if (has_list and all(a[2] for a in selected)) else "paragraph",
-                items=chunk_items,
-                strategy_name=strategy_name,
-            )
-        )
+        contains_eq = any((a[1].content_type or "").lower() == "equation" for a in selected)
+        keep_short = contains_eq or all(a[4] for a in selected)
+        loc_tag = _format_location_tag(chunk_items)
 
-        # Sentence-level overlap (1-2 trailing whole sentences, ~10-12%, same section only)
+        chunk_dict = _make_chunk_dict(
+            text=chunk_text,
+            embed_text=_build_embed_text(
+                document_title,
+                section_path,
+                chunk_text,
+                location_tag=loc_tag,
+                strategy_name=strategy_name,
+                extra_aliases=all_aliases,
+            ),
+            section_path=section_path,
+            heading_level=heading_level,
+            content_type="list" if (has_list and all(a[2] for a in selected)) else "paragraph",
+            items=chunk_items,
+            strategy_name=strategy_name,
+        )
+        if keep_short:
+            chunk_dict["_keep_short"] = True
+        chunks.append(chunk_dict)
+
         if idx < len(atoms):
             overlap_count = 0
             overlap_tokens = 0
             max_overlap = max(25, int(TARGET_REAL_TOKENS * 0.12))
             for back in range(1, min(3, len(selected))):
                 cand = selected[-back]
-                if cand[2]:  # don't overlap list items redundantly
+                if cand[2]:
                     break
                 t = count_real_tokens(cand[0])
                 if overlap_tokens + t <= max_overlap:
@@ -445,6 +496,49 @@ def _parent_section_key(section_path: str) -> str:
     return section_path
 
 
+def _emit_atomic_chunk(
+    item: DocumentContent,
+    *,
+    content_type: str,
+    text: str,
+    document_title: str,
+    section_path: str,
+    heading_level: int | None,
+    strategy_name: str,
+    embed_enabled: bool = True,
+) -> dict[str, Any]:
+    loc_tag = _format_location_tag([item])
+    content_dict = item.content if isinstance(item.content, dict) else {}
+    extra_aliases: list[str] = []
+    if content_dict.get("plain_text_alias"):
+        alias_str = str(content_dict["plain_text_alias"])
+        extra_aliases.append(alias_str)
+        extra_aliases.extend(expand_search_aliases(alias_str))
+    embed_txt = (
+        _build_embed_text(
+            document_title,
+            section_path,
+            text,
+            location_tag=loc_tag,
+            strategy_name=strategy_name,
+            extra_aliases=extra_aliases,
+        )
+        if embed_enabled
+        else ""
+    )
+    ch = _make_chunk_dict(
+        text=text,
+        embed_text=embed_txt,
+        section_path=section_path,
+        heading_level=heading_level,
+        content_type=content_type,
+        items=[item],
+        strategy_name=strategy_name,
+    )
+    ch["_keep_short"] = True
+    return ch
+
+
 def chunk_document_content(
     items: Sequence[DocumentContent],
     *,
@@ -461,16 +555,18 @@ def chunk_document_content(
 
     ordered_items = sorted(items, key=lambda item: item.content_order)
 
-    # Group items by hierarchical section path without crossing L1 boundaries
     l1_heading: str | None = None
     l2_heading: str | None = None
     l3_heading: str | None = None
 
     child_chunks: list[dict[str, Any]] = []
-    # Buffer of contiguous prose/list items in current section
     prose_buffer: list[tuple[DocumentContent, str]] = []
     buf_section_path = "root"
     buf_heading_level: int | None = None
+
+    # Track table chunks per table_group_key for hierarchical_v3 parent-table linkage
+    table_parents: list[dict[str, Any]] = []
+    active_table_parent_id: uuid.UUID | None = None
 
     def _current_section() -> tuple[str, int | None]:
         parts = [p for p in (l1_heading, l2_heading, l3_heading) if p]
@@ -492,15 +588,54 @@ def chunk_document_content(
         child_chunks.extend(emitted)
         prose_buffer = []
 
-    for item in ordered_items:
+    xlsx_rows_count = sum(1 for it in ordered_items if (it.content_type or "").lower() == "row")
+    large_xlsx_sheet = xlsx_rows_count > MAX_ATOMIC_XLSX_ROWS
+    xlsx_row_batch: list[tuple[DocumentContent, str]] = []
+
+    def _flush_xlsx_row_batch() -> None:
+        nonlocal xlsx_row_batch
+        if not xlsx_row_batch:
+            return
+        batch_text = "\n".join(txt for _, txt in xlsx_row_batch)
+        batch_items = [it for it, _ in xlsx_row_batch]
+        loc_tag = _format_location_tag(batch_items)
+        sec_path, h_lvl = _current_section()
+        ch = _make_chunk_dict(
+            text=batch_text,
+            embed_text=_build_embed_text(
+                document_title,
+                sec_path,
+                batch_text,
+                location_tag=loc_tag,
+                strategy_name=strategy_name,
+            ),
+            section_path=sec_path,
+            heading_level=h_lvl,
+            content_type="table_row",
+            items=batch_items,
+            strategy_name=strategy_name,
+        )
+        ch["_keep_short"] = True
+        if active_table_parent_id:
+            ch["parent_chunk_id"] = active_table_parent_id
+        child_chunks.append(ch)
+        xlsx_row_batch = []
+
+    for idx_item, item in enumerate(ordered_items):
         ctype = (item.content_type or "").lower()
 
-        if ctype in ("heading", "title", "sheet"):
+        if ctype in ("heading", "title", "slide_title", "worksheet", "sheet"):
             _flush_prose()
-            htext = _extract_text_from_item(item)
+            _flush_xlsx_row_batch()
+            active_table_parent_id = None
+            content_dict = item.content if isinstance(item.content, dict) else {}
+            if ctype in ("worksheet", "sheet") and content_dict.get("name"):
+                htext = f"Sheet {content_dict['name']}"
+            else:
+                htext = _extract_text_from_item(item)
             if not htext:
                 continue
-            lvl = 1 if ctype == "title" else _heading_level_of(item)
+            lvl = 1 if ctype in ("title", "slide_title", "worksheet", "sheet") else _heading_level_of(item)
             if lvl == 1:
                 l1_heading = htext
                 l2_heading = None
@@ -517,25 +652,170 @@ def chunk_document_content(
 
         if ctype == "table":
             _flush_prose()
-            child_chunks.extend(
-                _emit_table_chunks(
+            _flush_xlsx_row_batch()
+            active_table_parent_id = None
+            tbl_chunks = _emit_table_chunks(
+                item,
+                document_title=document_title,
+                section_path=section_path,
+                heading_level=heading_level,
+                strategy_name=strategy_name,
+            )
+            content_dict = item.content if isinstance(item.content, dict) else {}
+            next_is_row = (
+                idx_item + 1 < len(ordered_items)
+                and (ordered_items[idx_item + 1].content_type or "").lower() in ("table_row", "row")
+            )
+            lin_rows = content_dict.get("linearized_rows") or []
+
+            # Build whole-table parent context when in hierarchical_v3 + include_parents
+            if strategy_name == "hierarchical_v3" and include_parents and tbl_chunks:
+                full_tbl_body = "\n".join(c["text"] for c in tbl_chunks)
+                # Cap parent text cleanly at PARENT_MAX_REAL_TOKENS
+                while count_real_tokens(full_tbl_body) > PARENT_MAX_REAL_TOKENS and "\n" in full_tbl_body:
+                    full_tbl_body = full_tbl_body.rsplit("\n", 1)[0]
+                t_parent_id = uuid.uuid4()
+                active_table_parent_id = t_parent_id
+                loc_tag = _format_location_tag([item])
+                p_dict = _make_chunk_dict(
+                    text=full_tbl_body,
+                    embed_text=_build_embed_text(
+                        document_title,
+                        section_path,
+                        full_tbl_body,
+                        location_tag=loc_tag,
+                        strategy_name=strategy_name,
+                    ),
+                    section_path=section_path,
+                    heading_level=heading_level,
+                    content_type="table_parent",
+                    items=[item],
+                    strategy_name=strategy_name,
+                    is_parent=True,
+                    chunk_id=t_parent_id,
+                )
+                p_dict["doc_id"] = items[0].document_id
+                p_dict["owner_id"] = owner_id
+                p_dict["doc_version"] = doc_version
+                table_parents.append(p_dict)
+                for tc in tbl_chunks:
+                    tc["parent_chunk_id"] = t_parent_id
+
+            child_chunks.extend(tbl_chunks)
+
+            # For extractors (like DOCX) that embed linearized_rows on table without sibling table_row items:
+            if (
+                strategy_name == "hierarchical_v3"
+                and include_parents
+                and lin_rows
+                and not next_is_row
+            ):
+                caption = clean_extracted_text(str(content_dict.get("caption") or ""))
+                for lin in lin_rows:
+                    row_txt = f"{caption} | {lin}" if caption else lin
+                    rc = _emit_atomic_chunk(
+                        item,
+                        content_type="table_row",
+                        text=row_txt,
+                        document_title=document_title,
+                        section_path=section_path,
+                        heading_level=heading_level,
+                        strategy_name=strategy_name,
+                    )
+                    if active_table_parent_id:
+                        rc["parent_chunk_id"] = active_table_parent_id
+                    child_chunks.append(rc)
+            continue
+
+        if ctype in ("table_row", "row"):
+            _flush_prose()
+            row_txt = _extract_text_from_item(item)
+            if not row_txt:
+                continue
+            if ctype == "row" and large_xlsx_sheet:
+                xlsx_row_batch.append((item, row_txt))
+                if len(xlsx_row_batch) >= XLSX_ROW_GROUP_SIZE:
+                    _flush_xlsx_row_batch()
+            else:
+                rc = _emit_atomic_chunk(
                     item,
+                    content_type="table_row",
+                    text=row_txt,
                     document_title=document_title,
                     section_path=section_path,
                     heading_level=heading_level,
                     strategy_name=strategy_name,
                 )
-            )
+                if active_table_parent_id:
+                    rc["parent_chunk_id"] = active_table_parent_id
+                child_chunks.append(rc)
+            continue
+
+        _flush_xlsx_row_batch()
+        active_table_parent_id = None
+
+        if ctype in ("kpi", "chart_series", "chart_reference", "speaker_notes"):
+            _flush_prose()
+            atomic_txt = _extract_text_from_item(item)
+            if atomic_txt:
+                mapped_type = "chart_series" if ctype == "chart_reference" else ctype
+                child_chunks.append(
+                    _emit_atomic_chunk(
+                        item,
+                        content_type=mapped_type,
+                        text=atomic_txt,
+                        document_title=document_title,
+                        section_path=section_path,
+                        heading_level=heading_level,
+                        strategy_name=strategy_name,
+                    )
+                )
+            continue
+
+        if ctype == "footnote":
+            _flush_prose()
+            fn_txt = _extract_text_from_item(item)
+            if fn_txt:
+                child_chunks.append(
+                    _emit_atomic_chunk(
+                        item,
+                        content_type="footnote",
+                        text=fn_txt,
+                        document_title=document_title,
+                        section_path=section_path,
+                        heading_level=heading_level,
+                        strategy_name=strategy_name,
+                        embed_enabled=False,  # unattached footnotes stay out of embed_text
+                    )
+                )
+            continue
+
+        if ctype == "figure_description":
+            _flush_prose()
+            fd_txt = _extract_text_from_item(item)
+            if fd_txt:
+                child_chunks.append(
+                    _emit_atomic_chunk(
+                        item,
+                        content_type="figure_description",
+                        text=fd_txt,
+                        document_title=document_title,
+                        section_path=section_path,
+                        heading_level=heading_level,
+                        strategy_name=strategy_name,
+                    )
+                )
             continue
 
         if ctype == "code":
             _flush_prose()
             code_text = _extract_text_from_item(item)
             if code_text:
+                loc_tag = _format_location_tag([item])
                 child_chunks.append(
                     _make_chunk_dict(
                         text=code_text,
-                        embed_text=_build_embed_text(document_title, section_path, code_text),
+                        embed_text=_build_embed_text(document_title, section_path, code_text, location_tag=loc_tag, strategy_name=strategy_name),
                         section_path=section_path,
                         heading_level=heading_level,
                         content_type="code",
@@ -545,21 +825,24 @@ def chunk_document_content(
                 )
             continue
 
-        if ctype in ("figure", "image_reference", "chart", "diagram"):
+        if ctype in ("figure", "image_reference", "chart", "diagram", "diagram_reference"):
             _flush_prose()
             content = item.content if isinstance(item.content, dict) else {}
             desc = clean_extracted_text(str(content.get("description") or ""))
+            alt = clean_extracted_text(str(content.get("alt_text") or ""))
             fig_text = _extract_text_from_item(item)
-            display_text = fig_text or desc
+            display_text = fig_text or alt or desc
             if not display_text:
                 continue
-            # Exclude raw ASCII diagrams from embed_text unless a Gemini description exists
+            loc_tag = _format_location_tag([item])
             if desc:
-                embed_txt = _build_embed_text(document_title, section_path, desc)
+                embed_txt = _build_embed_text(document_title, section_path, desc, location_tag=loc_tag, strategy_name=strategy_name)
             elif content.get("exclude_from_embed") or content.get("is_ascii_diagram"):
                 embed_txt = ""
+            elif alt:
+                embed_txt = _build_embed_text(document_title, section_path, alt, location_tag=loc_tag, strategy_name=strategy_name)
             else:
-                embed_txt = _build_embed_text(document_title, section_path, display_text)
+                embed_txt = _build_embed_text(document_title, section_path, display_text, location_tag=loc_tag, strategy_name=strategy_name)
             child_chunks.append(
                 _make_chunk_dict(
                     text=display_text,
@@ -573,7 +856,7 @@ def chunk_document_content(
             )
             continue
 
-        # Prose / list_item / ocr_text / row
+        # Prose / list_item / ocr_text / equation / caption
         item_text = _extract_text_from_item(item)
         if not item_text:
             continue
@@ -584,25 +867,26 @@ def chunk_document_content(
         prose_buffer.append((item, item_text))
 
     _flush_prose()
+    _flush_xlsx_row_batch()
 
     # Quality filters & deduplication
     seen_hashes: set[str] = set()
     filtered_children: list[dict[str, Any]] = []
     for ch in child_chunks:
+        keep_short = bool(ch.pop("_keep_short", False))
         if ch["has_noise_ratio"] > MAX_NOISE_RATIO:
             continue
         if (
-            ch["content_type"] == "paragraph"
+            not keep_short
+            and ch["content_type"] == "paragraph"
             and ch["token_count_real"] < MIN_QUALITY_TOKENS
             and len(child_chunks) > 1
         ):
-            # Only drop tiny orphan fragments if there are other chunks
-            # (keep standalone short section answers if no other chunk in same section)
             same_sec = sum(1 for c in child_chunks if c["section_path"] == ch["section_path"])
             if same_sec > 1:
                 continue
         norm_hash = hashlib.sha256(
-            re.sub(r"\s+", " ", ch["text"].lower()).strip().encode("utf-8")
+            re.sub(r"\s+", " ", f"{ch['content_type']}::{ch['text'].lower()}").strip().encode("utf-8")
         ).hexdigest()
         if norm_hash in seen_hashes:
             continue
@@ -615,18 +899,19 @@ def chunk_document_content(
     if not include_parents:
         return filtered_children
 
-    # Build parent section chunks (small-to-big) grouped by top-2 section levels (L1 > L2)
-    parents: list[dict[str, Any]] = []
+    # Build parent section chunks for children that don't already have a table_parent
+    parents: list[dict[str, Any]] = list(table_parents)
     by_section: dict[str, list[dict[str, Any]]] = {}
     for ch in filtered_children:
+        if ch.get("parent_chunk_id") is not None:
+            continue
         by_section.setdefault(_parent_section_key(ch["section_path"]), []).append(ch)
 
     for sec_path, sec_children in by_section.items():
-        # Combine child texts up to PARENT_MAX_REAL_TOKENS (~800 tokens)
         combined_parts: list[str] = []
         running_tokens = 0
         for ch in sec_children:
-            if ch["content_type"] == "figure" and not ch["embed_text"]:
+            if ch["content_type"] in ("figure", "footnote") and not ch["embed_text"]:
                 continue
             t = ch["token_count_real"]
             if combined_parts and running_tokens + t > PARENT_MAX_REAL_TOKENS:
@@ -658,7 +943,7 @@ def chunk_document_content(
                 "heading_level": sec_children[0].get("heading_level"),
                 "content_type": "section_parent",
                 "text": parent_text,
-                "embed_text": _build_embed_text(document_title, sec_path, parent_text),
+                "embed_text": _build_embed_text(document_title, sec_path, parent_text, strategy_name=strategy_name),
                 "token_count": parent_tok,
                 "token_count_real": parent_tok,
                 "has_noise_ratio": compute_noise_ratio(parent_text),
@@ -735,7 +1020,7 @@ def persist_chunks_for_document(
     owner_id: uuid.UUID | None = None,
     strategy_name: str = STRATEGY_NAME,
 ) -> list[Chunk]:
-    """Replace one document version's chunks in the caller's transaction."""
+    """Replace one document version's chunks and populate hybrid simple+english tsvector."""
     if doc_version < 1:
         raise ValueError("Document version must be a positive integer.")
 
@@ -762,4 +1047,17 @@ def persist_chunks_for_document(
     )
     db.add_all(chunk_records)
     db.flush()
+
+    # Populate Chunk.tsv in PostgreSQL with combined 'simple' + 'english' config over aliased embed_text/text
+    dialect_name = getattr(getattr(getattr(db, "bind", None), "dialect", None), "name", None)
+    if dialect_name == "postgresql":
+        source_expr = func.coalesce(func.nullif(Chunk.embed_text, ""), Chunk.text)
+        hybrid_tsv = func.to_tsvector("simple", source_expr).op("||")(
+            func.to_tsvector("english", source_expr)
+        )
+        db.execute(
+            update(Chunk)
+            .where(Chunk.doc_id == document_id, Chunk.doc_version == doc_version)
+            .values(tsv=hybrid_tsv)
+        )
     return chunk_records

@@ -9,7 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.database.connection import SessionLocal
 from app.models import Chunk, Document, DocumentContent, DocumentProcessing
-from app.services.chunking.chunker import persist_chunks_for_document
+from app.services.chunking.chunker import STRATEGY_NAME, persist_chunks_for_document
 from app.services.document_processing.base import (
     ExtractedItem,
     ProcessingError,
@@ -149,7 +149,7 @@ def process_document(
                 document_id,
                 doc_version=resolved_version,
                 owner_id=resolved_owner_id,
-                strategy_name="hierarchical_v2",
+                strategy_name=STRATEGY_NAME,
             )
 
             index = vector_index if vector_index is not None else ChromaVectorIndex()

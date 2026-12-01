@@ -11,6 +11,7 @@ sys.path.insert(0, str(PROJECT_ROOT / "backend"))
 from app.models import Chunk, Document
 from app.models.processing import DocumentContent
 from app.services.chunking.chunker import (
+    STRATEGY_NAME,
     build_chunks_for_document,
     chunk_document_content,
     persist_chunks_for_document,
@@ -162,7 +163,7 @@ class ChunkingTests(unittest.TestCase):
 
         self.assertTrue(chunk_records)
         self.assertEqual(chunk_records[0].doc_id, self.document.id)
-        self.assertEqual(chunk_records[0].strategy, "hierarchical_v2")
+        self.assertEqual(chunk_records[0].strategy, STRATEGY_NAME)
         self.assertTrue(chunk_records[0].embed_text)
 
     def test_persistence_replaces_same_document_version_without_duplicates(self):

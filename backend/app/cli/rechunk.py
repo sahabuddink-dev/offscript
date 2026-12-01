@@ -11,12 +11,16 @@ import logging
 import uuid
 from pathlib import Path
 
+from collections import Counter
+
 from sqlalchemy import delete, select
 
 from app.database.connection import SessionLocal
+from app.models.chunk import Chunk
 from app.models.document import Document
-from app.models.processing import DocumentContent
+from app.models.processing import DocumentContent, DocumentProcessing
 from app.services.chunking.chunker import STRATEGY_NAME, persist_chunks_for_document
+from app.services.document_processing.base import build_extraction_report
 from app.services.document_processing.pipeline import _extract as extract_document
 from app.services.semantic_cache import invalidate_document_cache
 from app.services.vector_index import ChromaVectorIndex
@@ -41,6 +45,11 @@ def rechunk_all_documents(
         docs = db.scalars(stmt).all()
 
         for doc in docs:
+            before_types = Counter(
+                db.scalars(
+                    select(Chunk.content_type).where(Chunk.doc_id == doc.id, Chunk.is_parent.is_(False))
+                ).all()
+            )
             if reextract:
                 file_path = Path(doc.file_path)
                 if not file_path.exists():
@@ -68,6 +77,9 @@ def rechunk_all_documents(
                             },
                         )
                     )
+                job = db.get(DocumentProcessing, doc.id)
+                if job is not None:
+                    job.extraction_report = build_extraction_report(extracted, file_type=doc.file_type)
                 db.flush()
 
             chunks = persist_chunks_for_document(
@@ -87,11 +99,13 @@ def rechunk_all_documents(
                 invalidate_document_cache(doc.id)
             except Exception:
                 pass
-            child_count = sum(1 for c in chunks if not getattr(c, "is_parent", False))
+            child_chunks = [c for c in chunks if not getattr(c, "is_parent", False)]
+            after_types = Counter(c.content_type for c in child_chunks)
             parent_count = sum(1 for c in chunks if getattr(c, "is_parent", False))
             print(
-                f"Re-chunked {doc.filename} ({doc.id}): "
-                f"{child_count} child chunks, {parent_count} parent sections, {indexed_count} vectors indexed"
+                f"Re-chunked {doc.filename} ({doc.id}) [{strategy_name}]: "
+                f"before={dict(before_types)} -> after={dict(after_types)} "
+                f"(parents={parent_count}, vectors={indexed_count})"
             )
             processed_count += 1
 
