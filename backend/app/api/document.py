@@ -30,7 +30,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 STORAGE_DIR = Path(__file__).resolve().parents[3] / "storage" / "documents"
-ALLOWED_EXTENSIONS: Final = {".pdf", ".docx", ".xlsx", ".pptx", ".txt"}
+ALLOWED_EXTENSIONS: Final = {".pdf", ".docx", ".xlsx", ".pptx", ".txt", ".md", ".csv"}
 CHUNK_SIZE: Final = 1024 * 1024
 ZIP_METADATA_LIMIT: Final = 1024 * 1024
 
@@ -55,6 +55,8 @@ MIME_TYPES: Final = {
     ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     ".txt": "text/plain; charset=utf-8",
+    ".md": "text/markdown; charset=utf-8",
+    ".csv": "text/csv; charset=utf-8",
 }
 
 

@@ -31,6 +31,9 @@ PROCESSORS = {
     "xlsx": extract_xlsx,
     "pptx": extract_pptx,
     "txt": extract_txt,
+    "md": extract_txt,
+    "markdown": extract_txt,
+    "csv": extract_txt,
 }
 
 

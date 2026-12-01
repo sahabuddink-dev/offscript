@@ -156,15 +156,10 @@ class TestExtractionDiagnosticsAndSnapshots(unittest.TestCase):
                 "app.services.document_processing.xlsx", fromlist=["_extract_xlsx_sheet"]
             )._extract_xlsx_sheet
 
-            def flaky_sheet(ws, *, get_column_letter, range_boundaries, described_images):
+            def flaky_sheet(ws, formula_ws=None, **kwargs):
                 if ws.title == "BrokenSheet":
                     raise RuntimeError("Malformed formula XML")
-                return orig_sheet(
-                    ws,
-                    get_column_letter=get_column_letter,
-                    range_boundaries=range_boundaries,
-                    described_images=described_images,
-                )
+                return orig_sheet(ws, formula_ws, **kwargs)
 
             with patch("app.services.document_processing.xlsx._extract_xlsx_sheet", side_effect=flaky_sheet):
                 x_items = _extract(xlsx_path, "xlsx")
