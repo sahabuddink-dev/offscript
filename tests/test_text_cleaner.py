@@ -3,6 +3,7 @@ import unittest
 
 from app.services.document_processing.cleaner import (
     clean_extracted_text,
+    normalize_span_text,
     strip_orphan_number_runs,
 )
 
@@ -51,6 +52,18 @@ class TextCleanerTests(unittest.TestCase):
         raw = "Client\n  |\n  | Complex Parameters\n  v\nClient Stub"
         cleaned = clean_extracted_text(raw, preserve_line_breaks=True)
         self.assertEqual(cleaned, raw)
+
+    def test_ligatures_soft_hyphen_and_rupee_foradian(self):
+        self.assertEqual(
+            clean_extracted_text("e\ufb03cient \ufb01gures o\ufb00er \ufb02exibility"),
+            "efficient figures offer flexibility",
+        )
+        self.assertEqual(
+            clean_extracted_text("multi\u00admodal ∗ notation"),
+            "multimodal * notation",
+        )
+        self.assertEqual(normalize_span_text("`50,638 cr", "RupeeForadian"), "₹50,638 cr")
+        self.assertEqual(normalize_span_text("`hello`", "Helvetica"), "`hello`")
 
 
 if __name__ == "__main__":

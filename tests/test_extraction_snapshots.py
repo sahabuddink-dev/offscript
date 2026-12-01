@@ -91,7 +91,7 @@ class TestExtractionDiagnosticsAndSnapshots(unittest.TestCase):
                 "app.services.document_processing.pdf", fromlist=["_extract_pdf_page"]
             )._extract_pdf_page
 
-            def flaky_page(d, p, *, page_number, body_size, described_images):
+            def flaky_page(d, p, *, page_number, body_size, described_images, **kwargs):
                 if page_number == 1:
                     raise RuntimeError("Simulated corrupt font stream on page 1")
                 return orig_extract_page(
@@ -100,6 +100,7 @@ class TestExtractionDiagnosticsAndSnapshots(unittest.TestCase):
                     page_number=page_number,
                     body_size=body_size,
                     described_images=described_images,
+                    **kwargs,
                 )
 
             with patch("app.services.document_processing.pdf._extract_pdf_page", side_effect=flaky_page):

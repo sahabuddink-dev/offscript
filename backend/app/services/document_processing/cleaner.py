@@ -16,6 +16,31 @@ _ORPHAN_NUMBER_LINE_RE = re.compile(r"^\s*\d+\.\s*$")
 # e.g. "1. 2. 3. 4." or "For 3. 4. 5. 6. 7. example"
 _ORPHAN_NUMBER_RUN_RE = re.compile(r"(?<!\w)(\d+\.(?:\s+\d+\.)+)(?=\s|$)")
 
+_LIGATURE_MAP = str.maketrans(
+    {
+        "\ufb00": "ff",
+        "\ufb01": "fi",
+        "\ufb02": "fl",
+        "\ufb03": "ffi",
+        "\ufb04": "ffl",
+        "\ufb05": "ft",
+        "\ufb06": "st",
+        "\u00ad": "",  # soft hyphen
+        "\u2217": "*",  # asterisk operator
+    }
+)
+
+
+def normalize_span_text(text: str, font_name: str = "") -> str:
+    """Normalize PDF span text (custom Rupee font, ligatures, zero-width chars)."""
+    if not text:
+        return ""
+    out = text.translate(_LIGATURE_MAP)
+    if "rupee" in (font_name or "").lower():
+        out = out.replace("`", "₹")
+    return out
+
+
 # Hyphenation across line break: "infor-\nmation" -> "information"
 _HYPHEN_LINEBREAK_RE = re.compile(r"([A-Za-z]{2,})-\s*\n\s*([a-z]{2,})")
 
@@ -65,8 +90,8 @@ def clean_extracted_text(text: str, *, preserve_line_breaks: bool = False) -> st
     if not text:
         return ""
 
-    # 1. Unicode & zero-width cleanup
-    raw = text.replace("\r\n", "\n").replace("\r", "\n")
+    # 1. Unicode, ligature & zero-width cleanup
+    raw = text.translate(_LIGATURE_MAP).replace("\r\n", "\n").replace("\r", "\n")
     raw = raw.replace("\u00a0", " ").replace("\u200b", "").replace("\ufeff", "")
     raw = unicodedata.normalize("NFKC", raw)
 

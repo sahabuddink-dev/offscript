@@ -121,6 +121,94 @@ class PdfExtractionPhase1Tests(unittest.TestCase):
         self.assertEqual(len(ocr_items), 1)
         self.assertEqual(ocr_items[0].content["text"], "Scanned Distributed Systems Notes")
 
+    def test_noise_filters_author_exclusions_and_equations(self):
+        doc = pymupdf.open()
+        for page_num in (1, 2):
+            page = doc.new_page(width=612, height=792)
+            # Repeated top header across both pages
+            page.insert_text((72, 28), "Quarterly Engineering Report", fontsize=9)
+            # Isolated bottom bare page number
+            page.insert_text((300, 760), str(page_num), fontsize=9)
+            if page_num == 1:
+                page.insert_text((72, 90), "Main Architecture Spec", fontsize=18)
+                page.insert_text((72, 120), "Jane Doe* Example Lab", fontsize=12)
+                page.insert_text((72, 145), "1 Introduction", fontsize=13)
+                page.insert_text((72, 170), "Attention(Q, K, V) = softmax(QK^T / sqrt(d_k))", fontsize=11)
+            else:
+                page.insert_text((72, 90), "2 Details", fontsize=13)
+                page.insert_text((72, 115), "Regular body text with multi\u00admodal scaling.", fontsize=11)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            pdf_path = Path(tmpdir) / "noise.pdf"
+            doc.save(pdf_path)
+            doc.close()
+            with patch("app.services.document_processing.pdf.vision_enabled", return_value=False):
+                items = extract_pdf(pdf_path)
+
+        heading_texts = [it.content["text"] for it in items if it.content_type == "heading"]
+        self.assertIn("Main Architecture Spec", heading_texts)
+        self.assertIn("1 Introduction", heading_texts)
+        self.assertNotIn("Jane Doe* Example Lab", heading_texts)
+
+        all_text = " ".join(it.content.get("text", "") for it in items)
+        self.assertNotIn("Quarterly Engineering Report", all_text)
+        self.assertIn("multi-modal scaling", all_text)
+
+        reasons = {d.reason for d in items.dropped_items}
+        self.assertIn("repeated_header", reasons)
+        self.assertIn("bare_page_number", reasons)
+
+        eq_items = [it for it in items if it.content_type == "equation"]
+        self.assertEqual(len(eq_items), 1)
+        self.assertIn("sqrt(d_k)", eq_items[0].content.get("plain_text_alias", ""))
+
+    def test_m2_real_fixtures_arxiv_and_infosys(self):
+        fixtures_dir = Path(__file__).resolve().parents[1] / "backend" / "tests" / "fixtures" / "testpacks"
+        arxiv_pdf = fixtures_dir / "1706.03762v7.pdf"
+        infosys_pdf = fixtures_dir / "delivering-value.pdf"
+
+        if arxiv_pdf.exists():
+            with patch("app.services.document_processing.pdf.vision_enabled", return_value=False):
+                arxiv_items = extract_pdf(arxiv_pdf)
+            reasons = {d.reason for d in arxiv_items.dropped_items}
+            self.assertIn("rotated_vertical", reasons)
+            self.assertIn("bare_page_number", reasons)
+
+            headings = [it.content["text"] for it in arxiv_items if it.content_type == "heading"]
+            self.assertIn("1 Introduction", headings)
+            self.assertFalse(any("Ashish Vaswani" in h for h in headings))
+            self.assertFalse(any("arXiv:" in h for h in headings))
+
+            tables = [it for it in arxiv_items if it.content_type == "table"]
+            self.assertEqual(len(tables), 4)
+            for tbl in tables:
+                self.assertNotIn("Col1:", tbl.content.get("text", "") or str(tbl.content))
+
+            t2 = next(t for t in tables if "Table 2:" in t.content.get("caption", ""))
+            self.assertIn("Model", t2.content["headers"])
+            self.assertIn("BLEU > EN-DE", t2.content["header_hierarchy"])
+            self.assertIn("BLEU > EN-FR", t2.content["header_hierarchy"])
+            convs2s = next(r for r in t2.content["rows"] if "ConvS2S Ensemble" in r[0])
+            self.assertEqual(convs2s[1], "26.36")
+            self.assertEqual(convs2s[2], "41.29")
+            base_row = next(r for r in t2.content["rows"] if "Transformer (base model)" in r[0])
+            self.assertIn("3.3 x 10^18", base_row[3])
+
+        if infosys_pdf.exists():
+            with patch("app.services.document_processing.pdf.vision_enabled", return_value=False):
+                infy_items = extract_pdf(infosys_pdf)
+            self.assertEqual(sum(1 for it in infy_items if it.content_type == "table"), 0)
+
+            charts = [it.content["text"] for it in infy_items if it.content_type == "chart_series"]
+            self.assertEqual(len(charts), 6)
+            self.assertTrue(any("Dividend per share" in c and "46.0(1)" in c for c in charts))
+            self.assertTrue(any("Return on equity" in c and "32.1" in c for c in charts))
+
+            kpis = [it.content["text"] for it in infy_items if it.content_type == "kpi"]
+            self.assertTrue(any("32.1%" in k and "ROE" in k for k in kpis))
+            self.assertTrue(any("₹50,638 cr" in k for k in kpis))
+            self.assertTrue(any("special dividend of ₹8.00 per share" in k for k in kpis))
+
 
 if __name__ == "__main__":
     unittest.main()
