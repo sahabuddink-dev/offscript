@@ -79,18 +79,16 @@ flowchart TD
 - **Fact & Numerical Verifier:** Extracts and validates numbers, currencies, dates, and percentages between claims and cited chunks. Discrepancies are flagged as `unsupported_numbers`.
 - **Persistent Chat:** Chat sessions, conversation histories, and token usage isolated per user in PostgreSQL.
 - **SSE Streaming:** Real-time Server-Sent Events streaming with status indicators, token deltas, and citation payloads.
-
-### 6. Semantic Caching (Module 5)
 - Redis-backed exact normalized query matching and BGE semantic query matching.
 - **Near-Miss Guardrails:** Prevents false hits when queries differ in years (2024 vs 2025), quarters (Q1 vs Q2), percentages, or named entities.
 - **Reverse Document Invalidation:** Automatically evicts cache entries when a referenced document is updated, reprocessed, or deleted.
 - **Strict User Isolation:** Cache keys are isolated per user; cached answers are re-validated against active document permissions.
 
-### 7. Evaluation Foundation (Module 6)
+### 6. Evaluation Foundation (Module 6)
 - **Corpus & Benchmark:** 25 enterprise documents and 100 questions covering direct, table/numerical, multi-document, and unanswerable categories.
 - **Automated Runner:** Computes Recall@K, MRR, nDCG@K, Faithfulness, Citation Precision/Recall, and Refusal Accuracy, exporting timestamped JSON and Markdown reports.
 
-### 8. Observability & Production Readiness
+### 7. Observability & Production Readiness
 - **Structured JSON Logging:** Single-line JSON logs with `X-Request-ID` correlation and sensitive data redaction.
 - **Metrics Endpoint:** `GET /api/metrics` exposing process uptime, request distributions, stage latencies, token consumption, estimated Gemini API costs, and cache statistics.
 
