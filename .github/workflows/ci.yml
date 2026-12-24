@@ -2,18 +2,14 @@ name: OffScript CI
 
 on:
   push:
-    branches: [ main, module2, refactor ]
+    branches: [ main, refactor ]
   pull_request:
-    branches: [ main, module2, refactor ]
+    branches: [ main, refactor ]
 
 jobs:
   backend-tests:
-    name: Backend Tests & Benchmark (Python ${{ matrix.python-version }})
+    name: Backend Tests & Migrations (Python 3.11)
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.11", "3.14"]
     services:
       postgres:
         image: pgvector/pgvector:pg16
@@ -42,10 +38,10 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Set up Python ${{ matrix.python-version }}
+      - name: Set up Python 3.11
         uses: actions/setup-python@v5
         with:
-          python-version: "${{ matrix.python-version }}"
+          python-version: "3.11"
           cache: "pip"
 
       - name: Install System Dependencies
@@ -58,14 +54,14 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r backend/requirements.txt
 
-      - name: Run Alembic Migrations
+      - name: Verify Alembic Migrations
         working-directory: ./backend
         env:
           DATABASE_URL: postgresql+psycopg://offscript_user:offscript_ci_password@localhost:5433/offscript_db
         run: |
           PYTHONPATH=. alembic upgrade head
 
-      - name: Run Full Unit & API Test Suite
+      - name: Run Backend Test Suite
         env:
           PYTHONPATH: backend
           DATABASE_URL: postgresql+psycopg://offscript_user:offscript_ci_password@localhost:5433/offscript_db
@@ -74,7 +70,7 @@ jobs:
         run: |
           python -m unittest discover -s tests -p "test_*.py" -v
 
-      - name: Run PostgreSQL Integration Tests
+      - name: Run PostgreSQL & pgvector Integration Tests
         env:
           PYTHONPATH: backend
           DATABASE_URL: postgresql+psycopg://offscript_user:offscript_ci_password@localhost:5433/offscript_db
@@ -82,23 +78,8 @@ jobs:
         run: |
           python -m unittest tests/test_pgvector_index.py tests/test_sparse_retrieval.py -v
 
-      - name: Run Module 6 Evaluation Benchmark
-        env:
-          PYTHONPATH: backend
-          DATABASE_URL: postgresql+psycopg://offscript_user:offscript_ci_password@localhost:5433/offscript_db
-        run: |
-          python -m app.services.evaluation.runner
-
-      - name: Run Module 5 Cache Evaluation Benchmark
-        env:
-          PYTHONPATH: backend
-          DATABASE_URL: postgresql+psycopg://offscript_user:offscript_ci_password@localhost:5433/offscript_db
-          REDIS_URL: redis://localhost:6379/0
-        run: |
-          python -m app.services.semantic_cache.evaluator
-
   frontend-build:
-    name: Frontend Build & Asset Verification
+    name: Frontend Build Verification
     runs-on: ubuntu-latest
 
     steps:

@@ -151,8 +151,6 @@ def run_ablation() -> dict[str, Any]:
     questions = [q for q in load_golden_questions(DEFAULT_GOLDEN_PATH) if q.is_answerable]
     doc_ids = sorted({uuid.UUID(q.expected_doc_id) for q in questions if q.expected_doc_id})
 
-    import chromadb
-
     embedder = BGEEmbedder()
     reranker = BGEReranker()
 
