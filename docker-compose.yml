@@ -74,8 +74,6 @@ services:
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
       - GEMINI_MODEL=${GEMINI_MODEL:-gemini-3.1-flash-lite}
       - SEMANTIC_CACHE_THRESHOLD=${SEMANTIC_CACHE_THRESHOLD:-0.86}
-      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-3.1-flash-lite}
-      - SEMANTIC_CACHE_THRESHOLD=${SEMANTIC_CACHE_THRESHOLD:-0.86}
     depends_on:
       postgres:
         condition: service_healthy

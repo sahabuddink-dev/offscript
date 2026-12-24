@@ -44,13 +44,6 @@ class User(Base):
         nullable=False,
     )
 
-    def __init__(self, **kw):
-        super().__init__(**kw)
-        if self.id is None:
-            self.id = uuid.uuid4()
-        if self.created_at is None:
-            self.created_at = datetime.now(timezone.utc)
-
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=func.now(),
