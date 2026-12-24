@@ -25,6 +25,13 @@ from app.schemas.document import (
     MessageResponse,
 )
 from app.services.permissions import accessible_doc_ids
+from app.services.storage import (
+    delete_from_supabase,
+    download_from_supabase,
+    parse_supabase_uri,
+    supabase_storage_enabled,
+    upload_to_supabase,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -222,6 +229,7 @@ async def upload_document(
 ) -> DocumentRead:
     temporary_path: Path | None = None
     stored_path: Path | None = None
+    supabase_uri: str | None = None
     saved = False
 
     try:
@@ -237,7 +245,6 @@ async def upload_document(
             STORAGE_DIR.mkdir(parents=True, exist_ok=True)
             temporary_path = STORAGE_DIR / f".{uuid.uuid4()}.upload"
             stored_filename = f"{uuid.uuid4()}{extension}"
-            stored_path = STORAGE_DIR / stored_filename
 
             file_size, header = await _write_upload(file, temporary_path, extension)
             if file_size == 0:
@@ -246,7 +253,22 @@ async def upload_document(
                     detail="Empty files cannot be uploaded.",
                 )
             _validate_document_content(temporary_path, extension, header)
-            os.replace(temporary_path, stored_path)
+
+            if supabase_storage_enabled():
+                object_key = f"{current_user.id}/{stored_filename}"
+                content_type = MIME_TYPES.get(extension, "application/octet-stream")
+                supabase_uri = upload_to_supabase(
+                    temporary_path,
+                    object_key,
+                    content_type=content_type,
+                )
+                _remove_file(temporary_path)
+                temporary_path = None
+                recorded_file_path = supabase_uri
+            else:
+                stored_path = STORAGE_DIR / stored_filename
+                os.replace(temporary_path, stored_path)
+                recorded_file_path = str(stored_path.resolve())
 
             document = Document(
                 owner_id=current_user.id,
@@ -254,7 +276,7 @@ async def upload_document(
                 stored_filename=stored_filename,
                 file_type=extension.removeprefix("."),
                 file_size=file_size,
-                file_path=str(stored_path.resolve()),
+                file_path=recorded_file_path,
                 status="uploaded",
             )
             db.add(document)
@@ -267,7 +289,7 @@ async def upload_document(
         except HTTPException:
             db.rollback()
             raise
-        except (OSError, SQLAlchemyError) as error:
+        except Exception as error:
             db.rollback()
             logger.exception("Document upload failed")
             raise HTTPException(
@@ -280,6 +302,11 @@ async def upload_document(
                 _remove_file(temporary_path)
             if stored_path is not None:
                 _remove_file(stored_path)
+            if supabase_uri is not None:
+                try:
+                    delete_from_supabase(supabase_uri)
+                except Exception:
+                    logger.warning("Could not clean up Supabase object %s", supabase_uri)
         await file.close()
 
 
@@ -311,6 +338,7 @@ def list_documents(
         select(Chunk.id).where(
             Chunk.doc_id == Document.id,
             Chunk.is_parent.is_(False),
+            Chunk.embed_text != "",
             Chunk.embedding.is_(None),
         )
     )
@@ -337,6 +365,32 @@ def download_document(
     """Stream the original file bytes for an accessible document."""
     document = _require_document_access(document_id, current_user, db)
 
+    extension = Path(document.stored_filename).suffix.lower()
+    media_type = MIME_TYPES.get(extension, "application/octet-stream")
+    safe_name = document.filename.replace('"', "").replace("\\", "")
+
+    if parse_supabase_uri(document.file_path) is not None:
+        try:
+            payload = download_from_supabase(document.file_path)
+        except FileNotFoundError as error:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Document file is not available.",
+            ) from error
+        except Exception as error:
+            logger.exception("Supabase download failed for document %s", document_id)
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Could not download document from storage.",
+            ) from error
+        return StreamingResponse(
+            iter([payload]),
+            media_type=media_type,
+            headers={
+                "Content-Disposition": f'attachment; filename="{safe_name}"',
+            },
+        )
+
     try:
         stored_path = _storage_path(document.stored_filename)
     except ValueError as error:
@@ -351,12 +405,6 @@ def download_document(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Document file is not available.",
         )
-
-    extension = Path(document.stored_filename).suffix.lower()
-    media_type = MIME_TYPES.get(extension, "application/octet-stream")
-
-    # Sanitise filename for Content-Disposition header
-    safe_name = document.filename.replace('"', "").replace("\\", "")
 
     def _streamer():
         with stored_path.open("rb") as fh:
@@ -392,6 +440,7 @@ def get_document(
                 .where(
                     Chunk.doc_id == document_id,
                     Chunk.is_parent.is_(False),
+                    Chunk.embed_text != "",
                     Chunk.embedding.is_(None),
                 )
                 .limit(1)
@@ -419,14 +468,17 @@ def delete_document(
             detail="Only the document owner may delete it.",
         )
 
-    try:
-        stored_path = _storage_path(document.stored_filename)
-    except ValueError as error:
-        logger.exception("Stored filename for document %s is invalid", document_id)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Document metadata is invalid.",
-        ) from error
+    is_supabase_file = parse_supabase_uri(document.file_path) is not None
+    stored_path: Path | None = None
+    if not is_supabase_file:
+        try:
+            stored_path = _storage_path(document.stored_filename)
+        except ValueError as error:
+            logger.exception("Stored filename for document %s is invalid", document_id)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Document metadata is invalid.",
+            ) from error
 
     # Clean up vectors when using an external/mocked vector index; with PgVectorIndex,
     # ON DELETE CASCADE removes chunk embeddings atomically with the Document row.
@@ -443,42 +495,56 @@ def delete_document(
                 detail="Vector index is unavailable; document could not be completely deleted.",
             ) from vector_error
 
-    staged_path = STORAGE_DIR / f".{document_id}.deleting"
-    staged = False
-    try:
-        if stored_path.exists():
-            os.replace(stored_path, staged_path)
-            staged = True
-        else:
-            logger.warning("Stored file is missing for document %s", document_id)
-
-        db.delete(document)
-        db.commit()
-    except (OSError, SQLAlchemyError) as error:
-        db.rollback()
-        if staged:
-            try:
-                os.replace(staged_path, stored_path)
-            except OSError:
-                logger.exception("Could not restore file for document %s", document_id)
-        logger.exception("Document deletion failed for document %s", document_id)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Document deletion failed.",
-        ) from error
-
-    if staged:
+    if is_supabase_file:
         try:
-            staged_path.unlink()
-        except OSError as error:
-            logger.exception("Could not remove deleted file for document %s", document_id)
+            delete_from_supabase(document.file_path)
+            db.delete(document)
+            db.commit()
+        except Exception as error:
+            db.rollback()
+            logger.exception("Document deletion failed for document %s", document_id)
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="Document metadata was deleted, but file cleanup failed.",
+                detail="Document deletion failed.",
+            ) from error
+    else:
+        assert stored_path is not None
+        staged_path = STORAGE_DIR / f".{document_id}.deleting"
+        staged = False
+        try:
+            if stored_path.exists():
+                os.replace(stored_path, staged_path)
+                staged = True
+            else:
+                logger.warning("Stored file is missing for document %s", document_id)
+
+            db.delete(document)
+            db.commit()
+        except (OSError, SQLAlchemyError) as error:
+            db.rollback()
+            if staged:
+                try:
+                    os.replace(staged_path, stored_path)
+                except OSError:
+                    logger.exception("Could not restore file for document %s", document_id)
+            logger.exception("Document deletion failed for document %s", document_id)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Document deletion failed.",
             ) from error
 
+        if staged:
+            try:
+                staged_path.unlink()
+            except OSError as error:
+                logger.exception("Could not remove deleted file for document %s", document_id)
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail="Document metadata was deleted, but file cleanup failed.",
+                ) from error
+
     try:
-        from app.services.semantic_cache import invalidate_document_cache
+        from app.services.answer_cache import invalidate_document_cache
         invalidate_document_cache(document_id)
     except Exception as cache_err:
         logger.warning("Cache invalidation failed on document %s deletion: %s", document_id, cache_err)

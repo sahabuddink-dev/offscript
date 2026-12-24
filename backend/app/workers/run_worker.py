@@ -13,7 +13,7 @@ from __future__ import annotations
 import logging
 import sys
 
-from rq import Worker
+from rq import SimpleWorker, Worker
 
 from app.workers.document_worker import QUEUE_NAME, get_redis_connection
 
@@ -33,7 +33,8 @@ def main() -> None:
     if recovered_count:
         logger.info("Recovered %d stale document processing jobs on startup", recovered_count)
 
-    worker = Worker(queues=[QUEUE_NAME], connection=conn)
+    worker_cls = SimpleWorker if sys.platform == "darwin" else Worker
+    worker = worker_cls(queues=[QUEUE_NAME], connection=conn)
     logger.info("OffScript RQ worker starting — queue: %s", QUEUE_NAME)
     worker.work(with_scheduler=True)
 

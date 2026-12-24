@@ -22,7 +22,8 @@ from app.models.processing import DocumentContent, DocumentProcessing
 from app.services.chunking.chunker import STRATEGY_NAME, persist_chunks_for_document
 from app.services.document_processing.base import build_extraction_report
 from app.services.document_processing.pipeline import _extract as extract_document
-from app.services.semantic_cache import invalidate_document_cache
+from app.services.answer_cache import invalidate_document_cache
+from app.services.storage import open_stored_document
 from app.services.vector_index import PgVectorIndex
 
 logger = logging.getLogger(__name__)
@@ -51,11 +52,12 @@ def rechunk_all_documents(
                 ).all()
             )
             if reextract:
-                file_path = Path(doc.file_path)
-                if not file_path.exists():
-                    logger.warning("Skipping re-extract for %s: missing file %s", doc.id, file_path)
+                try:
+                    with open_stored_document(doc.stored_filename, doc.file_path) as file_path:
+                        extracted = extract_document(file_path, doc.file_type)
+                except FileNotFoundError:
+                    logger.warning("Skipping re-extract for %s: missing file %s", doc.id, doc.file_path)
                     continue
-                extracted = extract_document(file_path, doc.file_type)
                 db.execute(
                     delete(DocumentContent).where(DocumentContent.document_id == doc.id)
                 )

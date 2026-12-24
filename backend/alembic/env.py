@@ -31,7 +31,9 @@ config = context.config
 database_url = os.getenv("DATABASE_URL")
 if not database_url:
     database_url = "postgresql+psycopg://offscript_user:change_this_password@localhost:5433/offscript_db"
-config.set_main_option("sqlalchemy.url", database_url)
+elif database_url.startswith("postgresql://"):
+    database_url = database_url.replace("postgresql://", "postgresql+psycopg://", 1)
+config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)

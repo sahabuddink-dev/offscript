@@ -146,6 +146,7 @@ def get_processing_status(
             .where(
                 Chunk.doc_id == document_id,
                 Chunk.is_parent.is_(False),
+                Chunk.embed_text != "",
                 Chunk.embedding.is_(None),
             )
             .limit(1)

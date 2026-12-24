@@ -20,6 +20,7 @@ from app.services.document_processing.pdf import extract_pdf
 from app.services.document_processing.pptx import extract_pptx
 from app.services.document_processing.txt import extract_txt
 from app.services.document_processing.xlsx import extract_xlsx
+from app.services.storage import open_stored_document, parse_supabase_uri
 from app.services.vector_index import PgVectorIndex
 
 
@@ -96,13 +97,19 @@ def process_document(
             job.started_at = datetime.now(timezone.utc)
             job.error_message = None
             db.commit()
-            file_path = _original_file_path(document)
+            stored_filename = document.stored_filename
+            recorded_file_path = document.file_path
             file_type = document.file_type
             filename = document.filename
             resolved_owner_id = owner_id if owner_id is not None else getattr(document, "owner_id", None)
             resolved_version = doc_version if doc_version != 1 else getattr(document, "version", 1) or 1
 
-        extracted_items = _extract(file_path, file_type)
+        if parse_supabase_uri(recorded_file_path) is not None:
+            with open_stored_document(stored_filename, recorded_file_path, storage_dir=STORAGE_DIR) as temp_path:
+                extracted_items = _extract(temp_path, file_type)
+        else:
+            file_path = _original_file_path(document)
+            extracted_items = _extract(file_path, file_type)
         extraction_report = build_extraction_report(extracted_items, file_type=file_type)
         completed_at = datetime.now(timezone.utc)
 
