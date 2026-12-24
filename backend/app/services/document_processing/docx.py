@@ -14,11 +14,6 @@ from app.services.document_processing.base import (
     ProcessingError,
 )
 from app.services.document_processing.cleaner import clean_extracted_text
-from app.services.document_processing.vision import (
-    describe_image,
-    should_describe_image,
-    vision_enabled,
-)
 
 _W_NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 _HEADING_STYLE_RE = re.compile(r"heading\s+(\d+)", re.IGNORECASE)
@@ -305,29 +300,6 @@ def extract_docx(file_path: Path) -> ExtractedItemList:
             }
             if alt_text:
                 content["alt_text"] = alt_text
-
-            if (
-                img_hash not in seen_img_hashes
-                and vision_enabled()
-                and should_describe_image(width, height, described_images)
-            ):
-                seen_img_hashes.add(img_hash)
-                described_images += 1
-                description = describe_image(image_part.blob, image_part.content_type)
-                if description:
-                    content["description"] = f"[AI-generated] {description}"
-                    items.append(
-                        ExtractedItem(
-                            content_type="figure_description",
-                            content={
-                                "text": f"[AI-generated] {description}",
-                                "reference": content["reference"],
-                                "ai_generated": True,
-                                "exclude_from_citation_default": True,
-                            },
-                            source={"parser": "python-docx", "relationship_id": relationship_id},
-                        )
-                    )
 
             items.append(
                 ExtractedItem(

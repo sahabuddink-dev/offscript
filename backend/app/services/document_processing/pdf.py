@@ -23,29 +23,11 @@ from app.services.document_processing.pdf_tables import (
     extract_page_kpis_and_charts,
     extract_page_tables,
 )
-from app.services.document_processing.vision import (
-    describe_ascii_diagram,
-    describe_image,
-    should_describe_image,
-    vision_enabled,
-)
 
 _QA_HEADING_RE = re.compile(r"^Q\d+[.)]\s+\S+", re.IGNORECASE)
 _MODULE_HEADING_RE = re.compile(r"^MODULE\s+\d+\b", re.IGNORECASE)
 _NUMBERED_HEADING_RE = re.compile(r"^(\d+(?:\.\d+)*)\s+([A-Za-z].+)$")
 _BARE_SECTION_NUM_RE = re.compile(r"^(\d+(?:\.\d+){1,3})$")
-_KNOWN_L2_LABEL_RE = re.compile(
-    r"^(?:\d+[.)]\s+|[A-Z][.)]\s+)?("
-    r"Definition|Characteristics|Types(?:\s+of\s+[^:]+)?|"
-    r"Working(?:\s+of\s+[^:]+)?|Example|Conclusion|Diagram|"
-    r"Architecture(?:\s+Diagram)?|Main\s+Components|Benefits(?:\s+of\s+[^:]+)?|"
-    r"Advantages|Limitations?|Major\s+Issues\s+and\s+Challenges|"
-    r"Need\s+for\s+IPC|Message[- ]Passing\s+Mechanism|Stub\s+Creation|"
-    r"Difference\s+Between\s+.+|Models\s+of\s+Distributed\s+Computing|"
-    r"Components\s+of\s+.+|Easy\s+Way\s+to\s+Remember"
-    r")\s*:?$",
-    re.IGNORECASE,
-)
 
 _LIST_ITEM_RE = re.compile(
     rf"^(?:[{re.escape(BULLET_GLYPHS)}\-]\s+\S+|(?:\d+|[a-zA-Z])[.)]\s+\S+)"
@@ -56,9 +38,6 @@ _BARE_PAGE_NUM_RE = re.compile(r"^\d{1,4}$")
 _FOOTNOTE_START_RE = re.compile(r"^(?:[∗*†‡§]|\(\d{1,2}\)\s+\S|Note\s*:)", re.IGNORECASE)
 _FIGURE_CAPTION_RE = re.compile(r"^(Figure\s+\d+)\s*[:.]\s*(.+)$", re.IGNORECASE)
 _TABLE_CAPTION_LINE_RE = re.compile(r"^(Table\s+\d+)\s*[:.]", re.IGNORECASE)
-_MATH_EQUATION_RE = re.compile(
-    r"(?:Attention\s*\(|softmax\s*\(|MultiHead\s*\(|Concat\s*\(|PE\s*\(|FFN\s*\(|LayerNorm\s*\(|=\s*[^=]+)"
-)
 
 _DIAGRAM_CONNECTOR_RE = re.compile(
     r"(?:-{3,}>|<-{3,}|\+-{2,}\+|={3,}>|<={3,}|^\s*[|\\\/v^]\s*$|\|\s+.*\s+\|)"
@@ -426,8 +405,6 @@ def _classify_heading_level(text: str, font_size: float, is_bold: bool, body_siz
 
     if _QA_HEADING_RE.match(clean) or _MODULE_HEADING_RE.match(clean):
         return 1
-    if _KNOWN_L2_LABEL_RE.match(clean):
-        return 2
 
     m_num = _NUMBERED_HEADING_RE.match(clean)
     if m_num and len(clean.split()) <= 15:
@@ -448,16 +425,17 @@ def _is_equation_line(ln: dict[str, Any]) -> bool:
     txt = ln["stripped"]
     if len(txt) < 5 or "=" not in txt:
         return False
-    # Standalone display equations do not contain full English prose sentences
     words = [w.lower().strip(",.;:") for w in txt.split()]
     prose_words = {"the", "is", "are", "we", "our", "which", "that", "given", "where", "for", "and", "of", "to", "in", "this", "used", "layers"}
-    if sum(1 for w in words if w in prose_words) >= 2 and not re.search(r"(?:Attention|softmax|MultiHead|Concat|FFN|PE)\s*\(", txt):
+    if sum(1 for w in words if w in prose_words) >= 2:
         return False
     if len(words) > 16:
         return False
-    if ln.get("has_math_font") or _MATH_EQUATION_RE.search(txt):
-        return bool(re.search(r"(?:softmax|Attention|MultiHead|Concat|FFN|PE\s*\(|lrate|√|sqrt|QK|d_?k|max\s*\()", txt))
-    return False
+    return bool(
+        ln.get("has_math_font")
+        or re.search(r"[√∑∏∫≈≠≤≥×÷·^]", txt)
+        or re.search(r"\b[A-Za-z_][A-Za-z0-9_]*\([^)]*\)\s*=", txt)
+    )
 
 
 def _equation_plain_alias(text: str) -> str:
@@ -779,10 +757,6 @@ def _extract_pdf_page(
                         "is_ascii_diagram": True,
                         "exclude_from_embed": True,
                     }
-                    if vision_enabled():
-                        desc = describe_ascii_diagram(cleaned_block)
-                        if desc:
-                            fig_content["description"] = desc
                     items.append(
                         ExtractedItem(
                             content_type="figure",
@@ -818,7 +792,6 @@ def _extract_pdf_page(
             or ln["size"] >= body_size * 1.12
             or _QA_HEADING_RE.match(ln["stripped"])
             or _MODULE_HEADING_RE.match(ln["stripped"])
-            or _KNOWN_L2_LABEL_RE.match(ln["stripped"])
         ):
             group = [ln]
             j = i + 1
@@ -827,7 +800,6 @@ def _extract_pdf_page(
                 and page_lines[j]["block_idx"] == ln["block_idx"]
                 and abs(page_lines[j]["size"] - ln["size"]) <= 0.5
                 and not page_lines[j]["is_mono"]
-                and not _KNOWN_L2_LABEL_RE.match(page_lines[j]["stripped"])
                 and not _QA_HEADING_RE.match(page_lines[j]["stripped"])
             ):
                 group.append(page_lines[j])
@@ -950,7 +922,7 @@ def _extract_pdf_page(
                     content={"text": ocr_clean},
                     page_number=page_number,
                     source={
-                        "parser": "paddleocr",
+                        "parser": "tesseract",
                         "confidence": recognized["confidence"],
                         "bounding_box": recognized["bounding_box"],
                         "coordinate_space": "rendered_image_pixels",
@@ -963,12 +935,11 @@ def _extract_pdf_page(
                 f"Page {page_number} has embedded images without text and OCR yielded no text."
             )
 
-    # Link nearby figure caption (if any) to page images & run deduplicated Gemini Vision
+    # Link nearby figure caption (if any) to page images
     figure_captions = [it.content["text"] for it in items if it.content_type == "caption" and "figure" in (it.content.get("caption_for") or "")]
     for image_index, image_info in enumerate(page_images, start=1):
         xref = image_info[0]
         rects = page.get_image_rects(xref)
-        width, height = image_info[2], image_info[3]
         image_source: dict[str, Any] = {
             "parser": "pymupdf",
             "reference": f"pdf-image-{xref}",
@@ -980,37 +951,6 @@ def _extract_pdf_page(
         if image_index - 1 < len(figure_captions):
             content["caption"] = figure_captions[image_index - 1]
 
-        ai_desc: str | None = None
-        if (
-            vision_enabled()
-            and should_describe_image(width, height, described_images)
-        ):
-            embedded = document.extract_image(xref)
-            img_bytes = embedded.get("image", b"")
-            img_hash = hashlib.sha256(img_bytes).hexdigest() if img_bytes else ""
-            if img_hash and seen_image_hashes is not None and img_hash in seen_image_hashes:
-                dropped.append(
-                    DroppedItem(
-                        reason="duplicate_image",
-                        content_type="figure",
-                        text_preview=image_source["reference"],
-                        page_number=page_number,
-                    )
-                )
-            else:
-                if img_hash and seen_image_hashes is not None:
-                    seen_image_hashes.add(img_hash)
-                described_images += 1
-                try:
-                    ai_desc = describe_image(
-                        img_bytes,
-                        f"image/{embedded.get('ext', 'png')}",
-                    )
-                except ProcessingError:
-                    ai_desc = None
-                if ai_desc:
-                    content["description"] = ai_desc
-
         items.append(
             ExtractedItem(
                 content_type="image_reference",
@@ -1019,18 +959,4 @@ def _extract_pdf_page(
                 source=image_source,
             )
         )
-        if ai_desc:
-            items.append(
-                ExtractedItem(
-                    content_type="figure_description",
-                    content={
-                        "text": f"[AI-generated] {ai_desc}",
-                        "figure_reference": image_source["reference"],
-                        "ai_generated": True,
-                        "exclude_from_default_citation": True,
-                    },
-                    page_number=page_number,
-                    source=image_source,
-                )
-            )
     return items, described_images, warnings, dropped, trailing_table

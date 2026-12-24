@@ -67,9 +67,7 @@ class TestExtractionDiagnosticsAndSnapshots(unittest.TestCase):
             if not path.exists():
                 self.fail(f"Missing required testpack fixture: {path}")
             with self.subTest(fixture=filename):
-                with patch("app.services.document_processing.vision.vision_enabled", return_value=False), \
-                     patch("app.services.document_processing.pdf.vision_enabled", return_value=False):
-                    items = _extract(path, ftype)
+                items = _extract(path, ftype)
                 report = build_extraction_report(items, file_type=ftype)
                 self.assertGreaterEqual(report["total_items"], min_items)
                 self.assertGreaterEqual(report["tables_count"], min_tables)

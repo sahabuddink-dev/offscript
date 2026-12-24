@@ -34,8 +34,7 @@ class PdfExtractionPhase1Tests(unittest.TestCase):
             doc.save(pdf_path)
             doc.close()
 
-            with patch("app.services.document_processing.pdf.vision_enabled", return_value=False):
-                items = extract_pdf(pdf_path)
+            items = extract_pdf(pdf_path)
 
         types = [it.content_type for it in items]
         self.assertIn("heading", types)
@@ -58,7 +57,7 @@ class PdfExtractionPhase1Tests(unittest.TestCase):
         self.assertEqual(len(code_items), 1)
         self.assertIn("Marks: [80, 75, 90]", code_items[0].content["text"])
 
-    def test_ascii_diagram_tagged_as_figure_with_optional_gemini_description(self):
+    def test_ascii_diagram_tagged_as_figure(self):
         doc = pymupdf.open()
         page = doc.new_page()
         page.insert_text((50, 60), "Diagram", fontsize=14)
@@ -70,23 +69,13 @@ class PdfExtractionPhase1Tests(unittest.TestCase):
             doc.save(pdf_path)
             doc.close()
 
-            with (
-                patch("app.services.document_processing.pdf.vision_enabled", return_value=True),
-                patch(
-                    "app.services.document_processing.pdf.describe_ascii_diagram",
-                    return_value="Client sends a request to Server and receives a response.",
-                ),
-            ):
-                items = extract_pdf(pdf_path)
+            items = extract_pdf(pdf_path)
 
         figures = [it for it in items if it.content_type == "figure"]
         self.assertEqual(len(figures), 1)
         self.assertTrue(figures[0].content["is_ascii_diagram"])
         self.assertTrue(figures[0].content["exclude_from_embed"])
-        self.assertEqual(
-            figures[0].content["description"],
-            "Client sends a request to Server and receives a response.",
-        )
+        self.assertIn("Client", figures[0].content["text"])
 
     def test_scanned_page_triggers_ocr_fallback(self):
         # Create a 10x10 PNG image in memory using PyMuPDF Pixmap
@@ -110,10 +99,7 @@ class PdfExtractionPhase1Tests(unittest.TestCase):
                     "bounding_box": [[10, 10], [200, 10], [200, 40], [10, 40]],
                 }
             ]
-            with (
-                patch("app.services.document_processing.pdf.vision_enabled", return_value=False),
-                patch("app.services.document_processing.pdf.recognize_page", return_value=fake_ocr) as mock_ocr,
-            ):
+            with patch("app.services.document_processing.pdf.recognize_page", return_value=fake_ocr) as mock_ocr:
                 items = extract_pdf(pdf_path)
 
         mock_ocr.assert_called_once()
@@ -142,8 +128,7 @@ class PdfExtractionPhase1Tests(unittest.TestCase):
             pdf_path = Path(tmpdir) / "noise.pdf"
             doc.save(pdf_path)
             doc.close()
-            with patch("app.services.document_processing.pdf.vision_enabled", return_value=False):
-                items = extract_pdf(pdf_path)
+            items = extract_pdf(pdf_path)
 
         heading_texts = [it.content["text"] for it in items if it.content_type == "heading"]
         self.assertIn("Main Architecture Spec", heading_texts)
@@ -168,8 +153,7 @@ class PdfExtractionPhase1Tests(unittest.TestCase):
         infosys_pdf = fixtures_dir / "delivering-value.pdf"
 
         if arxiv_pdf.exists():
-            with patch("app.services.document_processing.pdf.vision_enabled", return_value=False):
-                arxiv_items = extract_pdf(arxiv_pdf)
+            arxiv_items = extract_pdf(arxiv_pdf)
             reasons = {d.reason for d in arxiv_items.dropped_items}
             self.assertIn("rotated_vertical", reasons)
             self.assertIn("bare_page_number", reasons)
@@ -195,8 +179,7 @@ class PdfExtractionPhase1Tests(unittest.TestCase):
             self.assertIn("3.3 x 10^18", base_row[3])
 
         if infosys_pdf.exists():
-            with patch("app.services.document_processing.pdf.vision_enabled", return_value=False):
-                infy_items = extract_pdf(infosys_pdf)
+            infy_items = extract_pdf(infosys_pdf)
             self.assertEqual(sum(1 for it in infy_items if it.content_type == "table"), 0)
 
             charts = [it.content["text"] for it in infy_items if it.content_type == "chart_series"]

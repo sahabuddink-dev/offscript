@@ -14,11 +14,6 @@ from app.services.document_processing.base import (
     ProcessingError,
 )
 from app.services.document_processing.cleaner import clean_extracted_text
-from app.services.document_processing.vision import (
-    describe_image,
-    should_describe_image,
-    vision_enabled,
-)
 
 MAX_XLSX_ROWS_PER_SHEET = 5000
 _TOTAL_ROW_RE = re.compile(r"^(?:grand\s+)?total\b|^sub-?total\b", re.IGNORECASE)
@@ -430,31 +425,6 @@ def _extract_xlsx_sheet(
             "reference": f"{worksheet.title}-image-{image_index}",
             "image_hash": img_hash,
         }
-        if (
-            img_hash not in seen_img_hashes
-            and vision_enabled()
-            and should_describe_image(image.width, image.height, described_images)
-        ):
-            seen_img_hashes.add(img_hash)
-            described_images += 1
-            mime_type = "image/jpeg" if image.format == "jpeg" else f"image/{image.format}"
-            description = describe_image(image_bytes, mime_type)
-            if description:
-                content["description"] = f"[AI-generated] {description}"
-                sheet_items.append(
-                    ExtractedItem(
-                        content_type="figure_description",
-                        content={
-                            "text": f"[AI-generated] {description}",
-                            "reference": content["reference"],
-                            "ai_generated": True,
-                            "exclude_from_citation_default": True,
-                        },
-                        sheet_name=worksheet.title,
-                        cell_reference=cell_reference,
-                        source={"parser": "openpyxl", "image_index": image_index},
-                    )
-                )
         sheet_items.append(
             ExtractedItem(
                 content_type="image_reference",

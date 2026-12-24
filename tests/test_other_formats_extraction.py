@@ -89,8 +89,7 @@ class TestOtherFormatsM3Extraction(unittest.TestCase):
                 chart_data,
             )
             prs.save(p_path)
-            with patch("app.services.document_processing.pptx.vision_enabled", return_value=False):
-                c_items = _extract(p_path, "pptx")
+            c_items = _extract(p_path, "pptx")
             charts = [it for it in c_items if it.content_type == "chart_series"]
             self.assertEqual(len(charts), 1)
             self.assertIn("Features", charts[0].content["text"])

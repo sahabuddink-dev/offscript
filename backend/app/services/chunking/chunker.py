@@ -290,35 +290,30 @@ def _emit_table_chunks(
     headers, rows = _flatten_table_rows(content)
     loc_tag = _format_location_tag([item])
 
+    def _table_chunk(text_val: str) -> dict[str, Any]:
+        return _make_chunk_dict(
+            text=text_val,
+            embed_text=_build_embed_text(
+                document_title,
+                section_path,
+                text_val,
+                location_tag=loc_tag,
+                strategy_name=strategy_name,
+            ),
+            section_path=section_path,
+            heading_level=heading_level,
+            content_type="table",
+            items=[item],
+            strategy_name=strategy_name,
+        )
+
     if not headers and not rows:
         raw_text = _extract_text_from_item(item)
-        if not raw_text:
-            return []
-        return [
-            _make_chunk_dict(
-                text=raw_text,
-                embed_text=_build_embed_text(document_title, section_path, raw_text, location_tag=loc_tag, strategy_name=strategy_name),
-                section_path=section_path,
-                heading_level=heading_level,
-                content_type="table",
-                items=[item],
-                strategy_name=strategy_name,
-            )
-        ]
+        return [_table_chunk(raw_text)] if raw_text else []
 
     full_text = _format_table_text(headers, rows, caption=caption)
     if len(rows) <= MAX_TABLE_ROWS_PER_CHUNK and count_real_tokens(full_text) <= MAX_REAL_TOKENS:
-        return [
-            _make_chunk_dict(
-                text=full_text,
-                embed_text=_build_embed_text(document_title, section_path, full_text, location_tag=loc_tag, strategy_name=strategy_name),
-                section_path=section_path,
-                heading_level=heading_level,
-                content_type="table",
-                items=[item],
-                strategy_name=strategy_name,
-            )
-        ]
+        return [_table_chunk(full_text)]
 
     chunks: list[dict[str, Any]] = []
     batch: list[list[str]] = []
@@ -328,35 +323,13 @@ def _emit_table_chunks(
             len(batch) >= MAX_TABLE_ROWS_PER_CHUNK
             or count_real_tokens(candidate) > MAX_REAL_TOKENS
         ):
-            table_text = _format_table_text(headers, batch, caption=caption)
-            chunks.append(
-                _make_chunk_dict(
-                    text=table_text,
-                    embed_text=_build_embed_text(document_title, section_path, table_text, location_tag=loc_tag, strategy_name=strategy_name),
-                    section_path=section_path,
-                    heading_level=heading_level,
-                    content_type="table",
-                    items=[item],
-                    strategy_name=strategy_name,
-                )
-            )
+            chunks.append(_table_chunk(_format_table_text(headers, batch, caption=caption)))
             batch = [row]
         else:
             batch.append(row)
 
     if batch:
-        table_text = _format_table_text(headers, batch, caption=caption)
-        chunks.append(
-            _make_chunk_dict(
-                text=table_text,
-                embed_text=_build_embed_text(document_title, section_path, table_text, location_tag=loc_tag, strategy_name=strategy_name),
-                section_path=section_path,
-                heading_level=heading_level,
-                content_type="table",
-                items=[item],
-                strategy_name=strategy_name,
-            )
-        )
+        chunks.append(_table_chunk(_format_table_text(headers, batch, caption=caption)))
     return chunks
 
 
@@ -424,7 +397,12 @@ def _emit_prose_and_list_chunks(
         all_aliases = [ex for a in selected for ex in a[3]]
         has_list = any(a[2] for a in selected)
         contains_eq = any((a[1].content_type or "").lower() == "equation" for a in selected)
-        keep_short = contains_eq or all(a[4] for a in selected)
+        contains_meaningful_ocr = (
+            any((a[1].content_type or "").lower() == "ocr_text" for a in selected)
+            and len(chunk_text.strip()) >= 3
+            and any(c.isalnum() for c in chunk_text)
+        )
+        keep_short = contains_eq or contains_meaningful_ocr or all(a[4] for a in selected)
         loc_tag = _format_location_tag(chunk_items)
 
         chunk_dict = _make_chunk_dict(
@@ -754,7 +732,7 @@ def chunk_document_content(
         _flush_xlsx_row_batch()
         active_table_parent_id = None
 
-        if ctype in ("kpi", "chart_series", "chart_reference", "speaker_notes"):
+        if ctype in ("kpi", "chart_series", "chart_reference", "speaker_notes", "footnote", "code"):
             _flush_prose()
             atomic_txt = _extract_text_from_item(item)
             if atomic_txt:
@@ -768,59 +746,7 @@ def chunk_document_content(
                         section_path=section_path,
                         heading_level=heading_level,
                         strategy_name=strategy_name,
-                    )
-                )
-            continue
-
-        if ctype == "footnote":
-            _flush_prose()
-            fn_txt = _extract_text_from_item(item)
-            if fn_txt:
-                child_chunks.append(
-                    _emit_atomic_chunk(
-                        item,
-                        content_type="footnote",
-                        text=fn_txt,
-                        document_title=document_title,
-                        section_path=section_path,
-                        heading_level=heading_level,
-                        strategy_name=strategy_name,
-                        embed_enabled=False,  # unattached footnotes stay out of embed_text
-                    )
-                )
-            continue
-
-        if ctype == "figure_description":
-            _flush_prose()
-            fd_txt = _extract_text_from_item(item)
-            if fd_txt:
-                child_chunks.append(
-                    _emit_atomic_chunk(
-                        item,
-                        content_type="figure_description",
-                        text=fd_txt,
-                        document_title=document_title,
-                        section_path=section_path,
-                        heading_level=heading_level,
-                        strategy_name=strategy_name,
-                    )
-                )
-            continue
-
-        if ctype == "code":
-            _flush_prose()
-            code_text = _extract_text_from_item(item)
-            if code_text:
-                loc_tag = _format_location_tag([item])
-                child_chunks.append(
-                    _make_chunk_dict(
-                        text=code_text,
-                        embed_text=_build_embed_text(document_title, section_path, code_text, location_tag=loc_tag, strategy_name=strategy_name),
-                        section_path=section_path,
-                        heading_level=heading_level,
-                        content_type="code",
-                        items=[item],
-                        strategy_name=strategy_name,
+                        embed_enabled=(ctype != "footnote"),
                     )
                 )
             continue
@@ -859,6 +785,11 @@ def chunk_document_content(
         # Prose / list_item / ocr_text / equation / caption
         item_text = _extract_text_from_item(item)
         if not item_text:
+            continue
+        if ctype == "ocr_text" and (
+            not any(c.isalnum() for c in item_text)
+            or compute_noise_ratio(item_text) > MAX_NOISE_RATIO
+        ):
             continue
         if prose_buffer and buf_section_path != section_path:
             _flush_prose()

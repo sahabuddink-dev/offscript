@@ -126,6 +126,18 @@ class HierarchicalChunkerV2Tests(unittest.TestCase):
         for ch in children:
             self.assertEqual(ch["parent_chunk_id"], parents[0]["id"])
 
+    def test_short_meaningful_ocr_preserved_while_noisy_ocr_filtered(self):
+        items = [
+            _item(self.doc_id, 1, "image_reference", {"reference": "pdf-image-1"}),
+            _item(self.doc_id, 2, "ocr_text", {"text": "Invoice total is 4250 USD."}),
+            _item(self.doc_id, 3, "ocr_text", {"text": "   "}),
+            _item(self.doc_id, 4, "ocr_text", {"text": "!!! ### @@@ %%% ^^^ &&& ***"}),
+        ]
+        chunks = chunk_document_content(items, document_title="scanned.pdf")
+        texts = [c["text"] for c in chunks]
+        self.assertTrue(any("4250 USD" in t for t in texts))
+        self.assertFalse(any("!!!" in t for t in texts))
+
 
 if __name__ == "__main__":
     unittest.main()
