@@ -103,7 +103,7 @@ flowchart TD
 ### 6. Evaluation, Observability & CI (Module 6 + Phases 0–5)
 - **Observability:** Structured JSON logs with `X-Request-ID`, secret redaction, model warmup at startup with `/health` `model_ready`, and `GET /api/metrics`.
 - **Automated Benchmarks:** 44-question class-notes/enterprise golden suite (`golden_eval.py`) and 3-way chunking ablation runner (`ablation.py`).
-- **CI/CD:** GitHub Actions testing Python `3.11` and `3.14` matrices plus an end-to-end Playwright UI smoke test (`login -> upload -> process -> search -> ask -> citations`).
+- **CI/CD:** GitHub Actions testing Python `3.11` and `3.14` matrices plus frontend build verification.
 
 ---
 
@@ -254,9 +254,8 @@ PYTHONPATH=backend .venv/bin/python -m app.services.evaluation.ablation
 # Run Module 5 Semantic Cache evaluation benchmark
 PYTHONPATH=backend .venv/bin/python -m app.services.semantic_cache.evaluator
 
-# Verify frontend build & Playwright E2E smoke test
+# Verify frontend production build
 cd frontend && npm run build
-cd frontend && npx playwright test e2e/smoke.spec.js
 ```
 
 ---
