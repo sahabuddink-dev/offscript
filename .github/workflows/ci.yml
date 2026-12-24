@@ -15,6 +15,19 @@ jobs:
       matrix:
         python-version: ["3.11", "3.14"]
     services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: offscript_db
+          POSTGRES_USER: offscript_user
+          POSTGRES_PASSWORD: offscript_ci_password
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U offscript_user -d offscript_db"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
       redis:
         image: redis:7-alpine
         ports:
@@ -45,12 +58,12 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r backend/requirements.txt
 
-      - name: Validate Alembic Migrations
+      - name: Run Alembic Migrations
         working-directory: ./backend
         env:
           DATABASE_URL: postgresql+psycopg://offscript_user:offscript_ci_password@localhost:5433/offscript_db
         run: |
-          PYTHONPATH=. alembic upgrade head --sql
+          PYTHONPATH=. alembic upgrade head
 
       - name: Run Full Unit & API Test Suite
         env:
@@ -60,6 +73,14 @@ jobs:
           SKIP_MODEL_WARMUP: "1"
         run: |
           python -m unittest discover -s tests -p "test_*.py" -v
+
+      - name: Run pgvector Integration Tests
+        env:
+          PYTHONPATH: backend
+          DATABASE_URL: postgresql+psycopg://offscript_user:offscript_ci_password@localhost:5433/offscript_db
+          TEST_DATABASE_URL: postgresql+psycopg://offscript_user:offscript_ci_password@localhost:5433/offscript_db
+        run: |
+          python -m unittest tests/test_pgvector_index.py -v
 
       - name: Run Module 6 Evaluation Benchmark
         env:

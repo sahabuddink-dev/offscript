@@ -145,6 +145,7 @@ class PgVectorIntegrationTests(unittest.TestCase):
                     status="uploaded",
                 ),
             ])
+            db.flush()
             c1 = Chunk(
                 id=uuid.uuid4(),
                 doc_id=doc1_id,

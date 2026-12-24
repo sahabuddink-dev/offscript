@@ -10,13 +10,13 @@ from typing import Final
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_user
 from app.database.connection import get_db
-from app.models import Document, DocumentProcessing
+from app.models import Chunk, Document, DocumentProcessing
 from app.models.user import DocumentShare, User
 from app.schemas.auth import ShareDocumentRequest, ShareDocumentResponse
 from app.schemas.document import (
@@ -283,10 +283,19 @@ async def upload_document(
         await file.close()
 
 
-def _to_document_read(document: Document, processing_status: str | None) -> DocumentRead:
+def _to_document_read(
+    document: Document,
+    processing_status: str | None,
+    *,
+    has_missing_embeddings: bool = False,
+) -> DocumentRead:
     payload = DocumentRead.model_validate(document)
     if document.status != "deleted" and processing_status:
-        payload.status = processing_status
+        payload.status = (
+            "needs_reindex"
+            if processing_status == "completed" and has_missing_embeddings
+            else processing_status
+        )
     return payload
 
 
@@ -298,14 +307,24 @@ def list_documents(
     allowed = accessible_doc_ids(db, current_user.id)
     if not allowed:
         return DocumentListResponse(documents=[])
+    missing_emb_subq = exists(
+        select(Chunk.id).where(
+            Chunk.doc_id == Document.id,
+            Chunk.is_parent.is_(False),
+            Chunk.embedding.is_(None),
+        )
+    )
     rows = db.execute(
-        select(Document, DocumentProcessing.status)
+        select(Document, DocumentProcessing.status, missing_emb_subq)
         .outerjoin(DocumentProcessing, DocumentProcessing.document_id == Document.id)
         .where(Document.id.in_(allowed))
         .order_by(Document.created_at.desc(), Document.id)
     ).all()
     return DocumentListResponse(
-        documents=[_to_document_read(document, proc_status) for document, proc_status in rows]
+        documents=[
+            _to_document_read(document, proc_status, has_missing_embeddings=bool(missing_emb))
+            for document, proc_status, missing_emb in rows
+        ]
     )
 
 
@@ -365,7 +384,24 @@ def get_document(
 ) -> DocumentRead:
     document = _require_document_access(document_id, current_user, db)
     processing = db.get(DocumentProcessing, document_id)
-    return _to_document_read(document, processing.status if processing else None)
+    missing_emb = False
+    if processing and processing.status == "completed":
+        missing_emb = bool(
+            db.scalar(
+                select(Chunk.id)
+                .where(
+                    Chunk.doc_id == document_id,
+                    Chunk.is_parent.is_(False),
+                    Chunk.embedding.is_(None),
+                )
+                .limit(1)
+            )
+        )
+    return _to_document_read(
+        document,
+        processing.status if processing else None,
+        has_missing_embeddings=missing_emb,
+    )
 
 
 @router.delete("/{document_id}", response_model=MessageResponse)

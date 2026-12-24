@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_user
 from app.database.connection import get_db
-from app.models import Document, DocumentContent, DocumentProcessing
+from app.models import Chunk, Document, DocumentContent, DocumentProcessing
 from app.models.user import User
 from app.schemas.processing import (
     ExtractedContentListRead,
@@ -139,9 +139,22 @@ def get_processing_status(
     job = db.get(DocumentProcessing, document_id)
     if job is None:
         return ProcessingStatusRead(document_id=document_id, status="not_started")
+    reported_status = job.status
+    if reported_status == "completed":
+        missing_emb = db.scalar(
+            select(Chunk.id)
+            .where(
+                Chunk.doc_id == document_id,
+                Chunk.is_parent.is_(False),
+                Chunk.embedding.is_(None),
+            )
+            .limit(1)
+        )
+        if missing_emb is not None:
+            reported_status = "needs_reindex"
     return ProcessingStatusRead(
         document_id=document_id,
-        status=job.status,
+        status=reported_status,
         error_message=job.error_message,
         extraction_report=getattr(job, "extraction_report", None),
         started_at=job.started_at,
