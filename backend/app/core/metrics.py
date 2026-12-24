@@ -5,7 +5,7 @@ import os
 import time
 from typing import Any
 
-from app.services.semantic_cache import get_semantic_cache
+from app.services.answer_cache import get_answer_cache
 
 
 class MetricsCollector:
@@ -85,7 +85,7 @@ class MetricsCollector:
             6,
         )
 
-        cache_stats = get_semantic_cache().get_metrics()
+        cache_stats = get_answer_cache().get_metrics()
 
         return {
             "service": "offscript-api",
@@ -110,5 +110,5 @@ class MetricsCollector:
                 "total_tokens": self.prompt_tokens_total + self.generation_tokens_total,
                 "estimated_cost_usd": estimated_cost_usd,
             },
-            "semantic_cache": cache_stats,
+            "answer_cache": cache_stats,
         }

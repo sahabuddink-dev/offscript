@@ -1,64 +1,14 @@
-"""Unit tests for Semantic Cache (Module 5)."""
+"""Unit tests for exact-match answer cache."""
 import unittest
 import uuid
-from unittest.mock import MagicMock, patch
 
-from app.models.document import Document
-from app.services.embeddings.bge import EmbeddingVector
-from app.services.semantic_cache.cache import CachedAnswer, SemanticCache
-from app.services.semantic_cache.normalizer import (
-    extract_entities_and_numbers,
-    normalize_query,
-    queries_have_entity_number_mismatch,
-)
+from app.services.answer_cache.cache import AnswerCache, CachedAnswer
+from app.services.answer_cache.normalizer import normalize_query
 
 
-class FakeEmbedder:
-    """Mock embedder returning deterministic normalized vectors."""
-
-    def __init__(self):
-        # Maps query text to synthetic 4D vector
-        self.vectors = {
-            "what was total revenue in q3?": [1.0, 0.0, 0.0, 0.0],
-            "tell me q3 total revenue": [0.99, 0.14, 0.0, 0.0],  # Dot product ~ 0.99
-            "what was total revenue in q4?": [0.70, 0.71, 0.0, 0.0],
-            "what is the ceo salary?": [0.0, 1.0, 0.0, 0.0],
-            "how much does the ceo make?": [0.0, 0.98, 0.19, 0.0],  # Dot product ~ 0.98
-            "what is the cto salary?": [0.0, 0.85, 0.52, 0.0],
-            "unknown question?": [0.0, 0.0, 0.0, 1.0],
-        }
-
-    def embed_passages(self, texts):
-        results = []
-        for text in texts:
-            clean = text.lower().strip()
-            # If known, return vector, else generate hash-based vector
-            if clean in self.vectors:
-                vec = self.vectors[clean]
-            else:
-                # Deterministic normalized 4D vector
-                h = hash(clean) % 1000
-                vec = [float(h % 10), float((h // 10) % 10), 1.0, 1.0]
-                norm = sum(x * x for x in vec) ** 0.5
-                vec = [x / norm for x in vec]
-            results.append(
-                EmbeddingVector(
-                    vector=vec,
-                    model_name="fake-bge",
-                    model_version="v1.5",
-                    dimension=len(vec),
-                )
-            )
-        return results
-
-    def embed_query(self, query):
-        return self.embed_passages([query])[0]
-
-
-class TestSemanticCache(unittest.TestCase):
+class TestAnswerCache(unittest.TestCase):
     def setUp(self):
-        self.embedder = FakeEmbedder()
-        self.cache = SemanticCache(redis_client=None, embedder=self.embedder, similarity_threshold=0.90)
+        self.cache = AnswerCache(redis_client=None)
         self.cache.reset_metrics()
         self.user_a_id = uuid.uuid4()
         self.user_b_id = uuid.uuid4()
@@ -80,39 +30,6 @@ class TestSemanticCache(unittest.TestCase):
 
         q2 = "What   is   the   CEO  salary?\n"
         self.assertEqual(normalize_query(q2), "what is the ceo salary")
-
-    def test_entity_and_number_mismatch_guard(self):
-        # Year mismatch
-        self.assertTrue(
-            queries_have_entity_number_mismatch(
-                "What was the revenue in 2024?",
-                "What was the revenue in 2025?",
-            )
-        )
-
-        # Quarter mismatch
-        self.assertTrue(
-            queries_have_entity_number_mismatch(
-                "What was the revenue in Q1?",
-                "What was the revenue in Q2?",
-            )
-        )
-
-        # Number mismatch
-        self.assertTrue(
-            queries_have_entity_number_mismatch(
-                "Explain the 15% partner discount",
-                "Explain the 25% partner discount",
-            )
-        )
-
-        # Paraphrase without conflict
-        self.assertFalse(
-            queries_have_entity_number_mismatch(
-                "What was the total revenue in Q3 2026?",
-                "Can you tell me the Q3 2026 total revenue?",
-            )
-        )
 
     def test_exact_match_cache_hit(self):
         # Set cache entry
@@ -136,7 +53,7 @@ class TestSemanticCache(unittest.TestCase):
         self.assertEqual(hit.similarity, 1.0)
         self.assertEqual(len(hit.citations), 1)
 
-    def test_semantic_match_cache_hit(self):
+    def test_paraphrase_misses_exact_only_cache(self):
         self.cache.set(
             query="what was total revenue in q3?",
             user_id=self.user_a_id,
@@ -145,16 +62,13 @@ class TestSemanticCache(unittest.TestCase):
             referenced_doc_ids=[self.doc_1_id],
         )
 
-        # Semantic paraphrase
+        # Paraphrased query must miss (no similarity-based cache lookup)
         hit = self.cache.get(
             query="tell me q3 total revenue",
             user_id=self.user_a_id,
             allowed_doc_ids=[self.doc_1_id],
         )
-        self.assertIsNotNone(hit)
-        self.assertEqual(hit.cache_type, "semantic")
-        self.assertGreaterEqual(hit.similarity, 0.90)
-        self.assertEqual(hit.answer, "Revenue was $42.8M.")
+        self.assertIsNone(hit)
 
     def test_near_miss_rejected(self):
         self.cache.set(
@@ -256,9 +170,8 @@ class TestSemanticCache(unittest.TestCase):
         self.assertEqual(user_metrics["total_cached_entries"], 1)
 
     def test_chunk_strategy_invalidation(self):
-        cache_v1 = SemanticCache(
+        cache_v1 = AnswerCache(
             redis_client=None,
-            embedder=self.embedder,
             chunk_strategy="structure_aware",
         )
         cache_v1.set(
@@ -273,9 +186,8 @@ class TestSemanticCache(unittest.TestCase):
             cache_v1.get("What is the CEO salary?", user_id=self.user_a_id, allowed_doc_ids=[self.doc_1_id])
         )
         # Re-chunked strategy misses
-        cache_v2 = SemanticCache(
+        cache_v2 = AnswerCache(
             redis_client=None,
-            embedder=self.embedder,
             chunk_strategy="hierarchical_v2",
         )
         self.assertIsNone(
@@ -283,9 +195,8 @@ class TestSemanticCache(unittest.TestCase):
         )
 
     def test_per_user_lru_eviction_cap(self):
-        lru_cache = SemanticCache(
+        lru_cache = AnswerCache(
             redis_client=None,
-            embedder=self.embedder,
             max_entries_per_user=2,
         )
         lru_cache.set("what was total revenue in q3?", self.user_a_id, "Ans1", [], [self.doc_1_id])

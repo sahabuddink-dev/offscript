@@ -8,7 +8,7 @@ import {
   deleteSession,
   getSession,
   listSessions,
-  streamChatMessage,
+  postChatMessage,
 } from "../services/chatService.js";
 import { fetchDocuments } from "../services/documentService.js";
 
@@ -25,7 +25,6 @@ export default function AssistantPage() {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [streamStatus, setStreamStatus] = useState(null);
   const [error, setError] = useState("");
   const [lastPrompt, setLastPrompt] = useState("");
 
@@ -40,7 +39,6 @@ export default function AssistantPage() {
   // Sidebar toggle state (for responsive screens)
   const [sidebarOpen, setSidebarOpen] = useState(true);
 
-  const abortControllerRef = useRef(null);
   const messagesEndRef = useRef(null);
 
   // Auto scroll to bottom
@@ -50,7 +48,7 @@ export default function AssistantPage() {
 
   useEffect(() => {
     scrollToBottom();
-  }, [messages, streamStatus]);
+  }, [messages, loading]);
 
   // Load available documents for filtering
   useEffect(() => {
@@ -83,9 +81,6 @@ export default function AssistantPage() {
   };
 
   const selectSession = async (sessionId) => {
-    if (loading && abortControllerRef.current) {
-      abortControllerRef.current.abort();
-    }
     setActiveSessionId(sessionId);
     setError("");
     setActiveCitation(null);
@@ -98,9 +93,6 @@ export default function AssistantPage() {
   };
 
   const handleNewChat = async () => {
-    if (loading && abortControllerRef.current) {
-      abortControllerRef.current.abort();
-    }
     setError("");
     try {
       const newSession = await createSession("New Conversation");
@@ -133,22 +125,15 @@ export default function AssistantPage() {
     }
   };
 
-  const handleStopStream = () => {
-    if (abortControllerRef.current) {
-      abortControllerRef.current.abort();
-      abortControllerRef.current = null;
-    }
-    setLoading(false);
-    setStreamStatus(null);
-  };
-
   const handleSend = async (questionText) => {
     const q = (questionText || input).trim();
     if (!q || loading) return;
 
-    if (!activeSessionId) {
+    let targetSessionId = activeSessionId;
+    if (!targetSessionId) {
       try {
         const created = await createSession(q.slice(0, 50));
+        targetSessionId = created.id;
         setActiveSessionId(created.id);
         setSessions((prev) => [created, ...prev]);
       } catch (err) {
@@ -161,125 +146,46 @@ export default function AssistantPage() {
     setError("");
     setLastPrompt(q);
     setLoading(true);
-    setStreamStatus({ stage: "starting", message: "Connecting to grounded pipeline..." });
 
-    // 1. Optimistically append user message & placeholder assistant response
     const userMsg = {
       role: "user",
       content: q,
       created_at: new Date().toISOString(),
     };
 
-    const assistantPlaceholder = {
-      role: "assistant",
-      content: "",
-      citations: [],
-      verification_status: null,
-      latencies: null,
-      streaming: true,
-    };
-
-    setMessages((prev) => [...prev, userMsg, assistantPlaceholder]);
-
-    // Setup AbortController
-    const abortController = new AbortController();
-    abortControllerRef.current = abortController;
-
+    setMessages((prev) => [...prev, userMsg]);
     const docFilters = selectedDocId ? [selectedDocId] : null;
 
-    let accumulatedText = "";
-    let receivedCitations = [];
-    let receivedStatus = null;
-
     try {
-      await streamChatMessage({
-        sessionId: activeSessionId,
+      const assistantMsg = await postChatMessage(targetSessionId, {
         content: q,
-        documentIds: docFilters,
-        topK: 5,
-        signal: abortController.signal,
-        onStatus: (statusObj) => {
-          setStreamStatus(statusObj);
-        },
-        onDelta: (tokenText) => {
-          accumulatedText += tokenText;
-          setMessages((prev) => {
-            const copy = [...prev];
-            const last = copy[copy.length - 1];
-            if (last && last.role === "assistant") {
-              last.content = accumulatedText;
-            }
-            return copy;
-          });
-        },
-        onCitations: (citeObj) => {
-          receivedCitations = citeObj.citations || [];
-          receivedStatus = citeObj.status;
-          setMessages((prev) => {
-            const copy = [...prev];
-            const last = copy[copy.length - 1];
-            if (last && last.role === "assistant") {
-              last.citations = receivedCitations;
-              last.verification_status = receivedStatus;
-            }
-            return copy;
-          });
-        },
-        onDone: (doneObj) => {
-          setMessages((prev) => {
-            const copy = [...prev];
-            const last = copy[copy.length - 1];
-            if (last && last.role === "assistant") {
-              last.streaming = false;
-              last.latencies = doneObj.latencies;
-              if (doneObj.retrieval_query) {
-                last.retrieval_query = doneObj.retrieval_query;
-              }
-              if (doneObj.original_query !== undefined) {
-                last.original_query = doneObj.original_query;
-              }
-              if (doneObj.rewritten_query !== undefined) {
-                last.rewritten_query = doneObj.rewritten_query;
-              }
-              if (doneObj.degraded_mode) {
-                last.degraded_mode = true;
-              }
-            }
-            return copy;
-          });
-          // Update session title in list if it was a new conversation
-          setSessions((prev) =>
-            prev.map((s) =>
-              s.id === activeSessionId && (s.title === "New Conversation" || !s.title)
-                ? { ...s, title: q.slice(0, 50) }
-                : s,
-            ),
-          );
-        },
-        onError: (streamErr) => {
-          if (streamErr.name !== "AbortError") {
-            setError(streamErr.message || "Streaming failed.");
-          }
-        },
+        document_ids: docFilters,
+        top_k: 5,
       });
+
+      setMessages((prev) => [...prev, assistantMsg]);
+      setSessions((prev) =>
+        prev.map((s) =>
+          s.id === targetSessionId && (s.title === "New Conversation" || !s.title)
+            ? { ...s, title: q.slice(0, 50) }
+            : s,
+        ),
+      );
     } catch (err) {
-      if (err.name !== "AbortError") {
-        setError(getErrorMessage(err));
-        setMessages((prev) => {
-          const copy = [...prev];
-          const last = copy[copy.length - 1];
-          if (last && last.role === "assistant" && !last.content) {
-            last.content =
-              "⚠️ Failed to receive response from backend assistant. Please verify the server is running and retry.";
-            last.streaming = false;
-          }
-          return copy;
-        });
-      }
+      setError(getErrorMessage(err));
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: "assistant",
+          content:
+            "⚠️ Failed to receive response from backend assistant. Please verify the server is running and retry.",
+          citations: [],
+          verification_status: null,
+          latencies: null,
+        },
+      ]);
     } finally {
       setLoading(false);
-      setStreamStatus(null);
-      abortControllerRef.current = null;
     }
   };
 
@@ -449,19 +355,6 @@ export default function AssistantPage() {
                           );
                         })()}
 
-                        {msg.streaming && (
-                          <div className="live-stream-status">
-                            <span className="pulse-dot" />
-                            <span>
-                              {streamStatus?.stage === "retrieving"
-                                ? "Searching knowledge base..."
-                                : streamStatus?.stage === "generating"
-                                  ? "Synthesizing verified response..."
-                                  : "Streaming..."}
-                            </span>
-                          </div>
-                        )}
-
                         {/* Citations Grid */}
                         {msg.citations && msg.citations.length > 0 && (
                           <div className="citations-box">
@@ -515,8 +408,8 @@ export default function AssistantPage() {
             })
           )}
 
-          {/* Typing / Retrieval indicator while waiting for first token */}
-          {loading && !messages[messages.length - 1]?.content && (
+          {/* Loading indicator while waiting for assistant response */}
+          {loading && (
             <div className="chat-message assistant-msg">
               <div className="chat-avatar">⚡</div>
               <div className="chat-bubble">
@@ -527,7 +420,7 @@ export default function AssistantPage() {
                     <span />
                   </div>
                   <span className="stream-loading-msg">
-                    {streamStatus?.message || "Retrieving evidence from knowledge base..."}
+                    Retrieving evidence and generating response...
                   </span>
                 </div>
               </div>
@@ -586,24 +479,13 @@ export default function AssistantPage() {
             autoFocus
           />
 
-          {loading ? (
-            <button
-              type="button"
-              className="button button-secondary chat-stop-btn"
-              onClick={handleStopStream}
-              title="Stop generating"
-            >
-              ⏹ Stop
-            </button>
-          ) : (
-            <button
-              type="submit"
-              className="button button-primary chat-send-btn"
-              disabled={loading || !input.trim()}
-            >
-              Send
-            </button>
-          )}
+          <button
+            type="submit"
+            className="button button-primary chat-send-btn"
+            disabled={loading || !input.trim()}
+          >
+            {loading ? "Thinking..." : "Send"}
+          </button>
         </form>
       </main>
 

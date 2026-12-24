@@ -100,7 +100,7 @@ class TestDocumentDeletionConsistency(unittest.TestCase):
         mock_vector_index = MagicMock()
         with patch("app.api.document._get_vector_index", return_value=mock_vector_index):
             with patch("app.api.document.accessible_doc_ids", return_value=[self.doc_id]):
-                with patch("app.services.semantic_cache.invalidate_document_cache") as mock_cache:
+                with patch("app.services.answer_cache.invalidate_document_cache") as mock_cache:
                     resp = self.client.delete(f"/api/documents/{self.doc_id}")
 
         self.assertEqual(resp.status_code, 200)

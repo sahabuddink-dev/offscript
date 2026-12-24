@@ -177,20 +177,6 @@ class TestGeminiGenerator(unittest.TestCase):
         self.assertIn("Answer Intent (Example)", prompt)
         self.assertIn("RollNo: 91", prompt)
 
-    def test_generate_stream_yields_tokens(self):
-        chunks = [
-            {
-                "document_filename": "Doc.pdf",
-                "page_start": 1,
-                "text": "OffScript provides enterprise RAG capabilities.",
-            }
-        ]
-        gen = GeminiGenerator(api_key="")
-        tokens = list(gen.generate_stream("What is OffScript?", chunks))
-        self.assertGreater(len(tokens), 0)
-        full_text = "".join(tokens)
-        self.assertIn("OffScript", full_text)
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -253,66 +253,6 @@ class TestChatAPI(unittest.TestCase):
             self.assertEqual(data["original_query"], "What was the total revenue in Q3?")
             self.assertIsNone(data["rewritten_query"])
 
-    def test_stream_message_sse_events(self):
-        res = self.client.post("/api/chat/sessions", json={"title": "Streaming Test"})
-        session_id = res.json()["id"]
-
-        doc_id = uuid.uuid4()
-        chunk_id = uuid.uuid4()
-        mock_result = HybridSearchResult(
-            chunk_id=chunk_id,
-            doc_id=doc_id,
-            doc_version=1,
-            content_type="paragraph",
-            text="The enterprise platform is named OffScript.",
-            score=0.98,
-            page_start=1,
-            page_end=1,
-            section_path="Intro",
-            rerank_score=0.98,
-            rrf_score=0.032,
-            rrf_rank=1,
-            dense_rank=1,
-            sparse_rank=1,
-            document_filename="overview.pdf",
-            metadata={},
-        )
-        fake_retrieval = HybridRetrievalResponse(
-            results=[mock_result],
-            query="name",
-            total_candidates=1,
-            latencies=HybridStageLatencies(
-                embed_ms=1.0,
-                dense_ms=1.0,
-                sparse_ms=1.0,
-                fusion_ms=0.5,
-                rerank_ms=2.0,
-                db_fetch_ms=1.0,
-                total_ms=6.5,
-            ),
-        )
-
-        from app.services.generation.gemini import GeminiGenerator
-        with patch("app.api.chat.accessible_doc_ids", return_value=[doc_id]), \
-             patch("app.api.chat._get_retriever") as mock_get_retriever, \
-             patch("app.api.chat._get_generator", return_value=GeminiGenerator(api_key="")):
-            mock_retriever = MagicMock()
-            mock_retriever.retrieve.return_value = fake_retrieval
-            mock_get_retriever.return_value = mock_retriever
-
-            stream_res = self.client.post(
-                f"/api/chat/sessions/{session_id}/messages/stream",
-                json={"content": "What is the platform name?", "top_k": 3},
-            )
-            self.assertEqual(stream_res.status_code, 200)
-            self.assertIn("text/event-stream", stream_res.headers["content-type"])
-
-            body_text = stream_res.text
-            self.assertIn("event: status", body_text)
-            self.assertIn("event: delta", body_text)
-            self.assertIn("event: citations", body_text)
-            self.assertIn("event: done", body_text)
-
 
 if __name__ == "__main__":
     unittest.main()

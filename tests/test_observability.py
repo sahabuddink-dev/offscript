@@ -42,7 +42,7 @@ class TestObservability(unittest.TestCase):
         self.assertIn("requests", data)
         self.assertIn("latencies_ms", data)
         self.assertIn("token_usage_and_cost", data)
-        self.assertIn("semantic_cache", data)
+        self.assertIn("answer_cache", data)
         self.assertGreater(data["requests"]["total"], 0)
 
     def test_sensitive_data_redaction(self):

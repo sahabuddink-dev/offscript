@@ -1,38 +1,30 @@
-"""Semantic Cache service using Redis, BGE embeddings, and permission-aware invalidation."""
+"""Exact-match answer cache service using Redis and permission-aware invalidation."""
 from __future__ import annotations
 
 import hashlib
 import json
 import logging
-import math
-import os
 import time
 import uuid
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 import redis
 from sqlalchemy.orm import Session
 
 from app.core.config import (
+    ANSWER_CACHE_MAX_ENTRIES_PER_USER,
+    ANSWER_CACHE_TTL,
     CHUNKING_STRATEGY,
-    SEMANTIC_CACHE_MAX_ENTRIES_PER_USER,
-    SEMANTIC_CACHE_THRESHOLD,
-    SEMANTIC_CACHE_TTL,
 )
 from app.models.document import Document
-from app.services.embeddings.bge import BGEEmbedder
-from app.services.semantic_cache.client import get_redis_client
-from app.services.semantic_cache.normalizer import (
-    normalize_query,
-    queries_have_entity_number_mismatch,
-)
+from app.services.answer_cache.client import get_redis_client
+from app.services.answer_cache.normalizer import normalize_query
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_SIMILARITY_THRESHOLD = SEMANTIC_CACHE_THRESHOLD
-DEFAULT_CACHE_TTL = SEMANTIC_CACHE_TTL
-DEFAULT_MAX_ENTRIES_PER_USER = SEMANTIC_CACHE_MAX_ENTRIES_PER_USER
+DEFAULT_CACHE_TTL = ANSWER_CACHE_TTL
+DEFAULT_MAX_ENTRIES_PER_USER = ANSWER_CACHE_MAX_ENTRIES_PER_USER
 DEFAULT_CHUNKING_STRATEGY = CHUNKING_STRATEGY
 
 
@@ -62,24 +54,20 @@ class CachedAnswer:
         }
 
 
-class SemanticCache:
-    """Enterprise semantic cache for LLM answers with strict user isolation,
+class AnswerCache:
+    """Exact-match Redis answer cache with strict user isolation
 
-    reverse document invalidation, and near-miss entity/numerical guardrails.
+    and reverse document invalidation.
     """
 
     def __init__(
         self,
         redis_client: redis.Redis | None = None,
-        embedder: BGEEmbedder | None = None,
-        similarity_threshold: float = DEFAULT_SIMILARITY_THRESHOLD,
         default_ttl: int = DEFAULT_CACHE_TTL,
         max_entries_per_user: int = DEFAULT_MAX_ENTRIES_PER_USER,
         chunk_strategy: str = DEFAULT_CHUNKING_STRATEGY,
     ):
         self._redis = redis_client
-        self._embedder = embedder
-        self.similarity_threshold = similarity_threshold
         self.default_ttl = default_ttl
         self.max_entries_per_user = max(1, max_entries_per_user)
         self.chunk_strategy = chunk_strategy
@@ -95,7 +83,6 @@ class SemanticCache:
         self.metrics = {
             "hits": 0,
             "exact_hits": 0,
-            "semantic_hits": 0,
             "misses": 0,
             "invalidations": 0,
             "latency_savings_ms": 0.0,
@@ -106,11 +93,6 @@ class SemanticCache:
             return self._redis
         self._redis = get_redis_client()
         return self._redis
-
-    def _get_embedder(self) -> BGEEmbedder:
-        if self._embedder is None:
-            self._embedder = BGEEmbedder()
-        return self._embedder
 
     def _hash_normalized(self, normalized_query: str) -> str:
         return hashlib.sha256(normalized_query.encode("utf-8")).hexdigest()
@@ -172,62 +154,6 @@ class SemanticCache:
                     created_at=entry.get("created_at", time.time()),
                 )
 
-        # -------------------------------------------------------------
-        # 2. Semantic Match Check
-        # -------------------------------------------------------------
-        query_vec: list[float] | None = None
-        candidate_entry_ids = self._get_user_candidate_ids(user_id_str)
-
-        if candidate_entry_ids:
-            try:
-                embed_res = self._get_embedder().embed_passages([query])[0]
-                query_vec = embed_res.vector
-            except Exception as e:
-                logger.warning("Failed to generate query embedding for cache: %s", e)
-                query_vec = None
-
-        if query_vec and candidate_entry_ids:
-            best_entry: dict[str, Any] | None = None
-            best_sim = -1.0
-
-            for cand_id in candidate_entry_ids:
-                cand_entry = self._load_entry(cand_id)
-                if not cand_entry:
-                    continue
-
-                cand_vec = cand_entry.get("embedding")
-                if not cand_vec or len(cand_vec) != len(query_vec):
-                    continue
-
-                # Cosine similarity between normalized vectors = dot product
-                sim = sum(a * b for a, b in zip(query_vec, cand_vec))
-
-                if sim > best_sim:
-                    best_sim = sim
-                    best_entry = cand_entry
-
-            if best_entry and best_sim >= self.similarity_threshold:
-                # Near-miss safety: verify queries do not have conflicting years, quarters, numbers, or entities
-                cand_query = best_entry.get("query", "")
-                if not queries_have_entity_number_mismatch(query, cand_query):
-                    if self._validate_entry(best_entry, allowed_set, db):
-                        self._touch_lru(user_id_str, best_entry.get("entry_id", ""))
-                        latency_ms = round((time.perf_counter() - t_start) * 1000.0, 2)
-                        self.metrics["hits"] += 1
-                        self.metrics["semantic_hits"] += 1
-                        self.metrics["latency_savings_ms"] += 1200.0
-                        return CachedAnswer(
-                            answer=best_entry["answer"],
-                            citations=best_entry.get("citations", []),
-                            verification_status=best_entry.get("verification_status", "verified"),
-                            referenced_doc_ids=best_entry.get("referenced_doc_ids", []),
-                            referenced_doc_versions=best_entry.get("referenced_doc_versions", {}),
-                            cache_type="semantic",
-                            similarity=round(best_sim, 4),
-                            latency_ms=latency_ms,
-                            created_at=best_entry.get("created_at", time.time()),
-                        )
-
         self.metrics["misses"] += 1
         return None
 
@@ -248,14 +174,6 @@ class SemanticCache:
         effective_ttl = ttl or self.default_ttl
         entry_id = str(uuid.uuid4())
 
-        # Generate embedding vector for query
-        query_vec: list[float] = []
-        try:
-            embed_res = self._get_embedder().embed_passages([query])[0]
-            query_vec = embed_res.vector
-        except Exception as e:
-            logger.warning("Could not compute embedding vector for cache set: %s", e)
-
         doc_ids_str = [str(d) for d in referenced_doc_ids]
         versions_str = {str(k): int(v) for k, v in (doc_versions or {}).items()}
 
@@ -265,7 +183,6 @@ class SemanticCache:
             "chunk_strategy": self.chunk_strategy,
             "query": query,
             "normalized_query": norm_query,
-            "embedding": query_vec,
             "answer": answer,
             "citations": citations,
             "verification_status": verification_status,
@@ -528,7 +445,6 @@ class SemanticCache:
         self.metrics = {
             "hits": 0,
             "exact_hits": 0,
-            "semantic_hits": 0,
             "misses": 0,
             "invalidations": 0,
             "latency_savings_ms": 0.0,
@@ -568,7 +484,6 @@ class SemanticCache:
             "total_requests": total_queries,
             "hits": self.metrics["hits"],
             "exact_hits": self.metrics["exact_hits"],
-            "semantic_hits": self.metrics["semantic_hits"],
             "misses": self.metrics["misses"],
             "invalidations": self.metrics["invalidations"],
             "hit_ratio": hit_ratio,

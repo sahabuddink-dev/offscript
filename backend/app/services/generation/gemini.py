@@ -597,22 +597,3 @@ class GeminiGenerator:
             is_refusal=is_refusal,
             degraded_mode=False,
         )
-
-    def generate_stream(
-        self,
-        query: str,
-        sources: list[dict[str, Any]],
-        *,
-        conversation_history: list[dict[str, str]] | None = None,
-    ) -> Generator[str, None, GenerationResponse]:
-        """Stream generated text chunks, yielding token deltas and returning final response."""
-        full_res = self.generate(query, sources, conversation_history=conversation_history)
-
-        words = full_res.answer.split(" ")
-        for i in range(0, len(words), 3):
-            chunk = " ".join(words[i : i + 3])
-            if i + 3 < len(words):
-                chunk += " "
-            yield chunk
-
-        return full_res
