@@ -1,9 +1,7 @@
 """Retrieval API: POST /api/retrieval/query
 
-Runs hybrid (dense + sparse + RRF + cross-encoder reranking) retrieval
+Runs hybrid (pgvector dense + PostgreSQL sparse FTS + RRF + cross-encoder reranking) retrieval
 restricted to documents the authenticated user is authorised to access.
-Chunk text is always sourced from PostgreSQL — ChromaDB is never trusted
-as the authoritative text store.
 """
 from __future__ import annotations
 

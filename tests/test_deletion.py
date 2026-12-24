@@ -1,4 +1,4 @@
-"""Unit tests for ChromaDB deletion consistency, safe failure handling, and reconciliation."""
+"""Unit tests for document deletion consistency and safe failure handling."""
 import os
 import sys
 import tempfile
@@ -17,7 +17,6 @@ from app.database.connection import get_db
 from app.main import app
 from app.models.document import Document
 from app.models.user import User
-from app.services.vector_index.reconciliation import reconcile_orphaned_vectors
 
 
 class FakeDeletionDB:
@@ -150,30 +149,6 @@ class TestDocumentDeletionConsistency(unittest.TestCase):
         self.assertFalse(self.fake_db.deleted)
         # File on disk MUST remain intact
         self.assertTrue(self.file_path.exists())
-
-    def test_reconcile_orphaned_vectors(self):
-        """Reconciliation scans ChromaDB and purges vectors for documents not in DB."""
-        mock_index = MagicMock()
-        mock_col = MagicMock()
-        mock_index._get_collection.return_value = mock_col
-
-        doc_live = uuid.uuid4()
-        doc_orphan = uuid.uuid4()
-
-        mock_col.get.return_value = {
-            "metadatas": [
-                {"doc_id": str(doc_live)},
-                {"doc_id": str(doc_orphan)},
-            ]
-        }
-
-        mock_db = MagicMock()
-        mock_db.scalars.return_value.all.return_value = [doc_live]
-
-        purged = reconcile_orphaned_vectors(mock_db, vector_index=mock_index)
-        self.assertEqual(purged, 1)
-        mock_index.delete_document.assert_called_once_with(doc_orphan)
-
 
 if __name__ == "__main__":
     unittest.main()

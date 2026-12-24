@@ -23,7 +23,7 @@ from app.services.chunking.chunker import STRATEGY_NAME, persist_chunks_for_docu
 from app.services.document_processing.base import build_extraction_report
 from app.services.document_processing.pipeline import _extract as extract_document
 from app.services.semantic_cache import invalidate_document_cache
-from app.services.vector_index import ChromaVectorIndex
+from app.services.vector_index import PgVectorIndex
 
 logger = logging.getLogger(__name__)
 
@@ -34,8 +34,8 @@ def rechunk_all_documents(
     document_id: str | None = None,
     strategy_name: str = STRATEGY_NAME,
 ) -> int:
-    """Re-chunk and re-index existing documents in PostgreSQL and ChromaDB."""
-    vector_index = ChromaVectorIndex()
+    """Re-chunk and re-index existing documents in PostgreSQL with pgvector."""
+    vector_index = PgVectorIndex()
     processed_count = 0
 
     with SessionLocal() as db:
@@ -93,6 +93,7 @@ def rechunk_all_documents(
                 chunks,
                 doc_id=doc.id,
                 doc_version=1,
+                db=db,
             )
             db.commit()
             try:

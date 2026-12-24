@@ -1,9 +1,8 @@
 """Chunking ablation benchmark: fixed-size vs structure-aware vs hierarchical_v2.
 
 Evaluates page-level Recall@5, MRR, and nDCG@5 on the 38 answerable golden questions
-using the real BGEEmbedder, ChromaVectorIndex, PostgreSQL FTS, RRF, and BGEReranker.
-Uses temporary doc_version=99 rows and an isolated Chroma collection so production data
-is untouched and cleaned up automatically.
+using the real BGEEmbedder, PgVectorIndex, PostgreSQL FTS, RRF, and BGEReranker.
+Uses temporary doc_version=99 rows so production data is untouched and cleaned up automatically.
 """
 from __future__ import annotations
 
@@ -40,7 +39,7 @@ from app.services.reranking.bge import BGEReranker
 from app.services.retrieval import hybrid as hybrid_mod
 from app.services.retrieval.hybrid import HybridRetriever
 from app.services.retrieval.sparse import search_chunks_sparse as _orig_sparse_search
-from app.services.vector_index.chroma import ChromaVectorIndex
+from app.services.vector_index.pgvector import PgVectorIndex
 
 TEMP_DOC_VERSION = 99
 
@@ -236,15 +235,12 @@ def run_ablation() -> dict[str, Any]:
                 db.add_all(all_records)
                 db.flush()
 
-                # Index only temp version non-parent chunks in isolated in-memory Chroma
-                vector_index = ChromaVectorIndex(
-                    embedder=embedder,
-                    client=chromadb.EphemeralClient(),
-                )
+                # Index only temp version non-parent chunks using pgvector in the same transaction
+                vector_index = PgVectorIndex(embedder=embedder)
                 for did in doc_ids:
                     doc_chunks = [c for c in all_records if c.doc_id == did and not c.is_parent]
                     vector_index.reindex_document_version(
-                        doc_chunks, doc_id=did, doc_version=TEMP_DOC_VERSION
+                        doc_chunks, doc_id=did, doc_version=TEMP_DOC_VERSION, db=db
                     )
                 db.commit()
 

@@ -1,6 +1,6 @@
 # OffScript — Enterprise Document Intelligence & Knowledge Platform
 
-OffScript is an enterprise-grade Document Intelligence, Hybrid Retrieval-Augmented Generation (RAG), and Knowledge Platform. It extracts structured content (headings, lists, tables, code blocks, ASCII/visual diagrams) from PDF, DOCX, XLSX, and PPTX files, applies `hierarchical_v2` small-to-big chunking budgeted with the real BGE tokenizer, indexes dense (`BAAI/bge-base-en-v1.5` in ChromaDB) and sparse (PostgreSQL `tsvector` GIN FTS) representations, fuses candidates via Reciprocal Rank Fusion (RRF `k=60`), hydrates PostgreSQL chunks before Cross-Encoder reranking (`BAAI/bge-reranker-base`, `min_rerank_score=0.05`), expands child hits to parent section context (<=800 tokens), generates strictly grounded answers with Google Gemini (`gemini-3.1-flash-lite` default, configurable via `GEMINI_MODEL`) using unambiguous `[S1]`/`[S2]` citation markers, verifies numerical/date fidelity, and accelerates repeat queries via a strategy-scoped, LRU-capped Redis semantic cache.
+OffScript is an enterprise-grade Document Intelligence, Hybrid Retrieval-Augmented Generation (RAG), and Knowledge Platform. It extracts structured content (headings, lists, tables, code blocks, ASCII/visual diagrams) from PDF, DOCX, XLSX, and PPTX files, applies `hierarchical_v2` small-to-big chunking budgeted with the real BGE tokenizer, indexes dense (`BAAI/bge-base-en-v1.5` in PostgreSQL pgvector) and sparse (PostgreSQL `tsvector` GIN FTS) representations, fuses candidates via Reciprocal Rank Fusion (RRF `k=60`), hydrates PostgreSQL chunks before Cross-Encoder reranking (`BAAI/bge-reranker-base`, `min_rerank_score=0.05`), expands child hits to parent section context (<=800 tokens), generates strictly grounded answers with Google Gemini (`gemini-3.1-flash-lite` default, configurable via `GEMINI_MODEL`) using unambiguous `[S1]`/`[S2]` citation markers, verifies numerical/date fidelity, and accelerates repeat queries via a strategy-scoped, LRU-capped Redis semantic cache.
 
 ---
 
@@ -21,15 +21,14 @@ flowchart TD
     end
 
     subgraph Retrieval["Hybrid RAG & Grounding Pipeline"]
-        Hybrid["Hybrid Retriever\n(Chroma Dense + PG GIN FTS -> RRF k=60)"]
+        Hybrid["Hybrid Retriever\n(pgvector Dense + PG GIN FTS -> RRF k=60)"]
         Hydrate["PostgreSQL Chunk Hydration +\nCross-Encoder Reranker (bge-reranker-base, >=0.05)"]
         Expand["Small-to-Big Parent Expansion\n(Child Evidence Cited, Parent <=800 tok to LLM)"]
         Verifier["Citation Resolver [S1]/[S2] +\nNumber/Date Fact Verifier"]
     end
 
     subgraph Data["Data & Storage Tier"]
-        PG[("PostgreSQL 16\n(RBAC, Authoritative Parent/Child Chunks, GIN FTS)")]
-        Chroma[("ChromaDB Vector Store\n(Child Chunk BGE-base-en Embeddings)")]
+        PG[("PostgreSQL 16 + pgvector\n(RBAC, Parent/Child Chunks, BGE Vectors, GIN FTS)")]
         Redis[("Redis 7.4\n(RQ Queue, Semantic Cache, Doc Invalidation)")]
         Storage["Local Disk / Docker Volume Storage"]
     end
@@ -45,13 +44,11 @@ flowchart TD
     FastAPI --> Rewriter --> SCache
     SCache -- "Cache Hit (RBAC Re-validated)" --> FastAPI
     SCache -- "Cache Miss" --> Hybrid
-    Hybrid --> Chroma
     Hybrid --> PG
     Hybrid --> Hydrate --> BGE
     Hydrate --> Expand --> Gemini --> Verifier --> SCache
     Worker --> Redis
     Worker --> PG
-    Worker --> Chroma
     Worker --> BGE
     Worker --> Storage
 ```
@@ -63,7 +60,7 @@ flowchart TD
 ### 1. Document Management & RBAC (Module 1)
 - Multi-format file ingestion: PDF, DOCX, XLSX, PPTX with safe MIME validation and streaming downloads.
 - Role-Based Access Control (RBAC): User isolation, JWT access & refresh tokens, fail-closed `404` on unauthorized access, and granular read sharing via `document_shares`.
-- Atomic deletion integrity across PostgreSQL, disk storage, ChromaDB vectors, and semantic cache invalidation.
+- Atomic deletion integrity across PostgreSQL (cascade chunk & vector removal), disk storage, and semantic cache invalidation.
 
 ### 2. Extraction & `hierarchical_v2` Chunking (Module 2 + Phases 1–2)
 - **Structure-Preserving Extractors:** PyMuPDF block/font/table layout analysis (`pymupdf`), `python-docx`, `openpyxl`, `python-pptx`, plus OCR fallback and optional Gemini Vision descriptions for figures/ASCII diagrams.
@@ -73,7 +70,7 @@ flowchart TD
   - Respects section trees and Level-1 heading/Q&A boundaries (never merges distinct top-level topics into one chunk).
   - Keeps small tables intact and splits large tables by rows while repeating headers + storing linearized FTS text; keeps code blocks and ASCII figures unbroken.
   - Prepends `Document: <title> > <section_path>` to `embed_text` while keeping clean `text` for display/FTS.
-  - Indexes child chunks in ChromaDB and stores parent section chunks (<=800 tokens) in PostgreSQL for generation context expansion.
+  - Indexes child chunk BGE vectors in PostgreSQL (`pgvector`) and stores parent section chunks (<=800 tokens) in PostgreSQL for generation context expansion.
   - Resilient background processing via Redis-backed RQ workers with stale-job recovery and `python -m app.cli.rechunk` management CLI.
 
 #### Chunking Strategy Trade-offs
@@ -85,7 +82,7 @@ flowchart TD
 
 ### 3. Hybrid Retrieval & Reranking (Module 3 + Phase 3)
 - **Conversation-Aware Query Rewriting:** Rewrites follow-up prompts against the last 3 turns into standalone search queries (non-blocking fail-open on timeout).
-- **Dense + Sparse Fusion:** BGE-base-en-v1.5 vectors in ChromaDB fused with PostgreSQL `tsvector` GIN FTS via Reciprocal Rank Fusion (`k=60`).
+- **Dense + Sparse Fusion:** BGE-base-en-v1.5 vectors in PostgreSQL (`pgvector` HNSW cosine) fused with PostgreSQL `tsvector` GIN FTS via Reciprocal Rank Fusion (`k=60`).
 - **Pre-Rerank Hydration & Cross-Encoder Filtering:** Hydrates authoritative PostgreSQL `Chunk.text` before running `BAAI/bge-reranker-base` (capped at `RERANK_MAX_CANDIDATES=10`), filters low-relevance hits below `min_rerank_score=0.05` with dynamic top-k, and expands passing children to parent section chunks for LLM context.
 
 ### 4. Grounded AI Generation & Verification (Module 4 + Phase 3)
@@ -172,7 +169,7 @@ cd offscript
 # 2. Configure environment
 cp .env.example .env
 
-# 3. Start all services (PostgreSQL, ChromaDB, Redis, Backend, Worker, Frontend/Nginx)
+# 3. Start all services (PostgreSQL + pgvector, Redis, Backend, Worker, Frontend/Nginx)
 docker compose up --build -d
 
 # 4. View container status
@@ -185,7 +182,7 @@ docker compose ps
 - **Health & Model Readiness Endpoint:** http://localhost:8001/health
 - **Metrics Endpoint:** http://localhost:8001/api/metrics
 - **PostgreSQL Database:** localhost:5433
-- **ChromaDB Vector Store:** localhost:8005
+- **PostgreSQL (`pgvector`):** localhost:5433
 - **Redis Cache & Queue:** localhost:6379
 
 ---
@@ -195,11 +192,11 @@ docker compose ps
 ### 1. Prerequisites
 - Python 3.11+ (tested on 3.11 and 3.14 in CI)
 - Node.js 20+ and npm
-- Docker Desktop (for Postgres, Redis, Chroma)
+- Docker Desktop (for Postgres + pgvector, Redis)
 
 ### 2. Start Data Infrastructure
 ```bash
-docker compose up -d postgres redis chroma
+docker compose up -d postgres redis
 ```
 
 ### 3. Backend Setup
@@ -324,7 +321,7 @@ cd frontend && npm run build
 
 ## Resume-Ready Highlights (Verified Measured Results)
 
-- Engineered **OffScript**, a multi-tenant Hybrid RAG platform (FastAPI, PostgreSQL 16 `tsvector` GIN FTS, ChromaDB, Redis RQ, React/Vite) enforcing fail-closed RBAC and atomic cross-store vector deletion.
+- Engineered **OffScript**, a multi-tenant Hybrid RAG platform (FastAPI, PostgreSQL 16 `pgvector` + `tsvector` GIN FTS, Redis RQ, React/Vite) enforcing fail-closed RBAC and transactional vector indexing/deletion.
 - Designed a structure-preserving PDF/Office extractor and BGE-tokenizer-budgeted `hierarchical_v2` small-to-big chunker, improving retrieval **MRR from `0.6974` (`fixed_size`) and `0.8377` (`structure_aware`) to `0.8728`** (+25.2% over fixed-size) and **nDCG@5 to `0.9001`** on a 38-question ablation.
 - Fixed Cross-Encoder (`bge-reranker-base`) scoring via pre-rerank PostgreSQL hydration and `min_rerank_score=0.05` gating, boosting end-to-end **MRR from `0.8466` to `0.8902`**, **Citation Precision from `0.8636` to `0.9886`**, **Answer Correctness F1 by +32.5% (`0.4285` to `0.5676`)**, and cutting `retrieval_total_ms` p95 by **35.0%** (`677.90 ms` to `440.38 ms`) across 44 golden benchmark queries.
 - Eliminated hallucinated citations and silent raw-chunk fallbacks by implementing `[S1]`/`[S2]` citation verification, conversation-aware query rewriting, retry backoff with explicit `degraded_mode`, raising **Refusal Accuracy from `0.8636` to `0.9545`**.

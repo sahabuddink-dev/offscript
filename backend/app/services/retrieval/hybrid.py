@@ -17,7 +17,7 @@ from app.services.embeddings import BGEEmbedder
 from app.services.reranking import BGEReranker, RerankResponse, RerankResult
 from app.services.retrieval.fusion import FusedSearchResult, reciprocal_rank_fusion
 from app.services.retrieval.sparse import SparseSearchResult, search_chunks_sparse
-from app.services.vector_index import ChromaVectorIndex, DenseSearchResult
+from app.services.vector_index import DenseSearchResult, PgVectorIndex
 
 logger = logging.getLogger(__name__)
 
@@ -134,7 +134,7 @@ class HybridRetriever:
         self,
         *,
         embedder: BGEEmbedder | Any | None = None,
-        vector_index: ChromaVectorIndex | Any | None = None,
+        vector_index: PgVectorIndex | Any | None = None,
         reranker: BGEReranker | Any | None = None,
         dense_limit: int = DEFAULT_DENSE_LIMIT,
         sparse_limit: int = DEFAULT_SPARSE_LIMIT,
@@ -156,7 +156,7 @@ class HybridRetriever:
             raise ValueError("rrf_k must be positive.")
 
         self.embedder = embedder or BGEEmbedder()
-        self.vector_index = vector_index or ChromaVectorIndex(embedder=self.embedder)
+        self.vector_index = vector_index or PgVectorIndex(embedder=self.embedder)
         self.reranker = reranker or BGEReranker()
         self.dense_limit = dense_limit
         self.sparse_limit = sparse_limit

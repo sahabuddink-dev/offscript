@@ -1,6 +1,7 @@
 import uuid
 from datetime import datetime
 
+from pgvector.sqlalchemy import Vector
 from sqlalchemy import (
     Boolean,
     DateTime,
@@ -12,6 +13,7 @@ from sqlalchemy import (
     Text,
     func,
     literal_column,
+    text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, TSVECTOR, UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -28,6 +30,13 @@ class Chunk(Base):
             "ix_document_chunks_text_fts",
             literal_column("to_tsvector('english', text)"),
             postgresql_using="gin",
+        ),
+        Index(
+            "ix_document_chunks_embedding_hnsw",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+            postgresql_where=text("embedding IS NOT NULL AND is_parent IS FALSE"),
         ),
     )
 
@@ -69,6 +78,9 @@ class Chunk(Base):
     token_count_real: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     has_noise_ratio: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     is_parent: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    embedding: Mapped[list[float] | None] = mapped_column(Vector(768), nullable=True)
+    embedding_model: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    embedding_model_version: Mapped[str | None] = mapped_column(String(60), nullable=True)
     tsv: Mapped[str | None] = mapped_column(TSVECTOR, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

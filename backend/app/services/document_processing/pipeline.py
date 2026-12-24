@@ -20,7 +20,7 @@ from app.services.document_processing.pdf import extract_pdf
 from app.services.document_processing.pptx import extract_pptx
 from app.services.document_processing.txt import extract_txt
 from app.services.document_processing.xlsx import extract_xlsx
-from app.services.vector_index import ChromaVectorIndex
+from app.services.vector_index import PgVectorIndex
 
 
 logger = logging.getLogger(__name__)
@@ -72,7 +72,7 @@ def _set_failed(document_id: uuid.UUID, message: str) -> None:
 
 def process_document(
     document_id: uuid.UUID,
-    vector_index: ChromaVectorIndex | Any | None = None,
+    vector_index: PgVectorIndex | Any | None = None,
     *,
     doc_version: int = 1,
     owner_id: uuid.UUID | None = None,
@@ -108,7 +108,7 @@ def process_document(
 
         if not extracted_items and (file_type.lower().lstrip(".") != "txt" or document.file_size > 0):
             # Clean any prior chunks/vectors before failing empty non-zero-byte docs
-            index = vector_index if vector_index is not None else ChromaVectorIndex()
+            index = vector_index if vector_index is not None else PgVectorIndex()
             try:
                 index.delete_document_version(document_id, resolved_version)
             except Exception:
@@ -152,36 +152,43 @@ def process_document(
                 strategy_name=STRATEGY_NAME,
             )
 
-            index = vector_index if vector_index is not None else ChromaVectorIndex()
-            index.reindex_document_version(
-                chunks,
-                doc_id=document_id,
-                doc_version=resolved_version,
-            )
+            index = vector_index if vector_index is not None else PgVectorIndex()
+            is_pgvector = isinstance(index, PgVectorIndex)
+            if is_pgvector:
+                index.reindex_document_version(
+                    chunks,
+                    doc_id=document_id,
+                    doc_version=resolved_version,
+                    db=db,
+                )
+            else:
+                index.reindex_document_version(
+                    chunks,
+                    doc_id=document_id,
+                    doc_version=resolved_version,
+                )
 
             job.status = "completed"
             job.error_message = None
             job.extraction_report = extraction_report
             job.completed_at = completed_at
-            # Atomicity note: PostgreSQL and ChromaDB do NOT share a single
-            # transaction. If db.commit() fails here, we attempt a best-effort
-            # rollback of the ChromaDB index to avoid orphaned vectors.
             try:
                 db.commit()
             except (SQLAlchemyError, Exception) as commit_exc:
-                logger.exception(
-                    "db.commit() failed after ChromaDB indexing for document %s — "
-                    "attempting best-effort Chroma cleanup",
-                    document_id,
-                )
-                try:
-                    index.delete_document_version(document_id, resolved_version)
-                except Exception:
+                if not is_pgvector:
                     logger.exception(
-                        "Could not clean up orphaned vectors for document %s v%s",
+                        "db.commit() failed after vector indexing for document %s — "
+                        "attempting best-effort cleanup",
                         document_id,
-                        resolved_version,
                     )
+                    try:
+                        index.delete_document_version(document_id, resolved_version)
+                    except Exception:
+                        logger.exception(
+                            "Could not clean up orphaned vectors for document %s v%s",
+                            document_id,
+                            resolved_version,
+                        )
                 raise commit_exc
     except ProcessingError as error:
         logger.warning("Processing failed for document %s: %s", document_id, error)

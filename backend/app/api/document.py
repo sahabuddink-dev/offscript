@@ -190,8 +190,8 @@ def _remove_file(path: Path) -> None:
 
 
 def _get_vector_index():
-    from app.services.vector_index import ChromaVectorIndex
-    return ChromaVectorIndex()
+    from app.services.vector_index import PgVectorIndex
+    return PgVectorIndex()
 
 
 def _require_document_access(
@@ -392,17 +392,20 @@ def delete_document(
             detail="Document metadata is invalid.",
         ) from error
 
-    # Clean up ChromaDB vectors first. If ChromaDB is unavailable,
-    # fail-closed with 503 so we do NOT report successful deletion while orphan vectors remain.
-    try:
-        vector_index = _get_vector_index()
-        vector_index.delete_document(document_id)
-    except Exception as chroma_error:
-        logger.exception("Vector index cleanup failed for document %s: %s", document_id, chroma_error)
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Vector index is unavailable; document could not be completely deleted.",
-        ) from chroma_error
+    # Clean up vectors when using an external/mocked vector index; with PgVectorIndex,
+    # ON DELETE CASCADE removes chunk embeddings atomically with the Document row.
+    from app.services.vector_index import PgVectorIndex
+
+    vector_index = _get_vector_index()
+    if not isinstance(vector_index, PgVectorIndex):
+        try:
+            vector_index.delete_document(document_id)
+        except Exception as vector_error:
+            logger.exception("Vector index cleanup failed for document %s: %s", document_id, vector_error)
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Vector index is unavailable; document could not be completely deleted.",
+            ) from vector_error
 
     staged_path = STORAGE_DIR / f".{document_id}.deleting"
     staged = False
