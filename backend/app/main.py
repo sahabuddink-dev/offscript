@@ -14,20 +14,10 @@ from app.api.processing import router as processing_router
 from app.api.retrieval import router as retrieval_router
 from app.core.logging import setup_structured_logging
 from app.core.middleware import ObservabilityMiddleware
-from app.database.base import Base
-from app.database.connection import engine
-# Import all models so SQLAlchemy registers them before create_all
-from app.models import Chunk, Document, DocumentContent, DocumentProcessing  # noqa: F401
-from app.models.chat import ChatMessage, ChatSession  # noqa: F401
-from app.models.user import DocumentShare, User  # noqa: F401
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # NOTE: Alembic manages schema migrations in production.
-    # Base.metadata.create_all is kept here for development convenience
-    # (e.g. sqlite-backed unit tests and first-run local dev without Alembic).
-    Base.metadata.create_all(bind=engine)
     setup_structured_logging()
 
     app.state.model_ready = False

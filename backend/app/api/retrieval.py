@@ -22,21 +22,13 @@ from app.schemas.retrieval import (
     StageLatencies,
 )
 from app.services.permissions import accessible_doc_ids, filter_to_accessible
-from app.services.retrieval.hybrid import HybridRetriever, HybridRetrievalResponse
+from app.services.retrieval.hybrid import HybridRetrievalResponse, HybridRetriever, get_retriever
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
-# Singleton retriever — initialised lazily on first use so model loading
-# does not block the FastAPI startup.
-_retriever: HybridRetriever | None = None
-
-
 def _get_retriever() -> HybridRetriever:
-    global _retriever
-    if _retriever is None:
-        _retriever = HybridRetriever()
-    return _retriever
+    return get_retriever()
 
 
 @router.post("/query", response_model=RetrievalResponse)

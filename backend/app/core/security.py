@@ -1,12 +1,29 @@
 """Password hashing and JWT token utilities."""
 import os
+import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from jose import JWTError, jwt
 from passlib.context import CryptContext
 
-SECRET_KEY: str = os.getenv("SECRET_KEY", "CHANGE_ME_IN_PRODUCTION_use_a_long_random_secret")
+_INSECURE_PLACEHOLDERS = {
+    "CHANGE_ME_IN_PRODUCTION_use_a_long_random_secret",
+    "change_this_to_a_secure_random_key_in_production",
+}
+
+
+def _resolve_secret_key() -> str:
+    configured = os.getenv("SECRET_KEY", "").strip()
+    if configured and configured not in _INSECURE_PLACEHOLDERS:
+        return configured
+    env = (os.getenv("ENV") or os.getenv("ENVIRONMENT") or "").strip().lower()
+    if env == "production":
+        raise RuntimeError("SECRET_KEY must be set to a secure random value in production.")
+    return secrets.token_urlsafe(32)
+
+
+SECRET_KEY: str = _resolve_secret_key()
 ALGORITHM: str = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES: int = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "60"))
 REFRESH_TOKEN_EXPIRE_DAYS: int = int(os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", "30"))

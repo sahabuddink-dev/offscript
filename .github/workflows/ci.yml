@@ -2,9 +2,9 @@ name: OffScript CI
 
 on:
   push:
-    branches: [ main, module2 ]
+    branches: [ main, module2, refactor ]
   pull_request:
-    branches: [ main, module2 ]
+    branches: [ main, module2, refactor ]
 
 jobs:
   backend-tests:

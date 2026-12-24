@@ -27,21 +27,17 @@ from app.schemas.chat import (
 from app.services.citations import verify_claims_against_citations
 from app.services.generation import GeminiGenerator
 from app.services.permissions import accessible_doc_ids, filter_to_accessible
-from app.services.retrieval.hybrid import HybridRetriever, HybridRetrievalResponse
+from app.services.retrieval.hybrid import HybridRetriever, get_retriever
 from app.services.semantic_cache import get_semantic_cache
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
-_retriever: HybridRetriever | None = None
 _generator: GeminiGenerator | None = None
 
 
 def _get_retriever() -> HybridRetriever:
-    global _retriever
-    if _retriever is None:
-        _retriever = HybridRetriever()
-    return _retriever
+    return get_retriever()
 
 
 def _get_generator() -> GeminiGenerator:

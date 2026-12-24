@@ -1,5 +1,6 @@
 import logging
 import os
+import threading
 import time
 import uuid
 from collections.abc import Sequence
@@ -526,6 +527,19 @@ class HybridRetriever:
         )
 
 
+_retriever: HybridRetriever | None = None
+_retriever_lock = threading.Lock()
+
+
+def get_retriever() -> HybridRetriever:
+    """Return the shared process-wide HybridRetriever instance."""
+    global _retriever
+    with _retriever_lock:
+        if _retriever is None:
+            _retriever = HybridRetriever()
+        return _retriever
+
+
 def search_hybrid(
     db: Session,
     query: str,
@@ -539,7 +553,7 @@ def search_hybrid(
 ) -> HybridRetrievalResponse:
     """Convenience functional interface for hybrid retrieval."""
     if retriever is None:
-        retriever = HybridRetriever()
+        retriever = get_retriever()
     return retriever.retrieve(
         db,
         query,
