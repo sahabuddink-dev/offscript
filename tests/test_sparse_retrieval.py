@@ -172,7 +172,7 @@ class PostgreSQLSparseRetrievalTests(unittest.TestCase):
             allowed,
             "revenue growth revenue growth revenue growth",
         )
-        weaker = self._add_chunk(allowed, "revenue grew modestly")
+        weaker = self._add_chunk(allowed, "modest revenue growth")
         unauthorized_chunk = self._add_chunk(
             unauthorized,
             "revenue growth revenue growth",
